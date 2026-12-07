@@ -1,0 +1,36 @@
+# Launch checklist
+
+Nothing here is done by the code; these are the owner's decisions and steps. The feature is on branch `feature/automation-center` and is **not merged or deployed**.
+
+## Before merging
+
+- [ ] Review the branch and decide on the merge order with the other unmerged branches (several feature branches since PROMPT 26 are not merged; migration numbers must be
+      checked against whatever is merged first: this branch adds `0021_automation_center.sql`).
+- [ ] Take a database backup before the first deploy that runs migration 0021. The migration is forward only: an older build refuses to start on a database that has it, and going
+      back means restoring that backup.
+- [ ] Run the full checks on the merged result (`npm test`, `npx tsc -b`, `npx oxlint`, `npm run i18n`, `npm run build`, `npm run check:seo`), and the browser journey and audit
+      on a scratch server (see TEST_RESULTS.md for the commands).
+
+## Decisions for the owner
+
+- [ ] **Scheduling expectations.** Scheduled automations run only when the daily maintenance runs or someone presses "Check what is due now". The daily maintenance runs a day
+      after each server start, so frequent deploys or restarts delay it. Decide whether that is enough, or whether a real scheduler should be added later (not part of PROMPT 41;
+      it would need its own verification).
+- [ ] **The proposal type** (`stale_request_triage`) needs `AI_AUTOMATION_ENABLED=true` in production (the PROMPT 33 switch). Decide whether to switch it on; until then its real
+      runs are skipped with a clear reason and its preview still works.
+- [ ] **Visit measurement** must be on (and consented visits must arrive) for the analytics types to report anything; otherwise they say "unavailable", never zero.
+- [ ] Decide which automations to create first. Suggested start: `overdue_tasks` and `quotes_awaiting_decision` daily, `maintenance_reminders` weekly; all read-only.
+- [ ] The business time zone used for schedules is the booking settings' zone. Check it is right.
+
+## After deploying
+
+- [ ] Open `/admin/automation-center`, create one read-only automation, switch it on, press "Preview", then "Run now", and read the run page.
+- [ ] Press "Check what is due now" once and check the "Last checked" line.
+- [ ] Check the business analytics "Automations" section shows the run.
+- [ ] Confirm an editor account cannot open the Automation Center.
+- [ ] After a day, check that the daily maintenance evaluated the scheduled automations ("Last checked" changes without anyone pressing the button).
+
+## Not done by this work
+
+- No real deploy, no production database, no real e-mail, no Anthropic call, no external service.
+- No new environment variable is needed.

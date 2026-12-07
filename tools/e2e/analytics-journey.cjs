@@ -80,11 +80,11 @@ const valueOf = async (page, name) => (await card(page, name).locator('p').first
   const page = admin.page
   console.log('Analytics journey')
 
-  await step('the screen opens with its fourteen sections (four about visitors, PROMPT 39, and the landing pages, PROMPT 40) and the server\'s own figures', async () => {
+  await step('the screen opens with its fifteen sections (four about visitors, PROMPT 39, the landing pages, PROMPT 40, and the automations, PROMPT 41) and the server\'s own figures', async () => {
     await open(page)
     expect((await page.getByRole('heading', { level: 1 }).innerText()) === 'Business analytics', 'the title')
     const tabs = await page.getByRole('tab').allInnerTexts()
-    expect(tabs.join('|') === 'Overview|Financial pipeline|Customers|Quote funnel|Projects|Consultations|Communication|AI usage and cost|Alerts|Acquisition|Engagement|Visitor funnels|Landing pages|Observations', `the tabs: ${tabs.join('|')}`)
+    expect(tabs.join('|') === 'Overview|Financial pipeline|Customers|Quote funnel|Projects|Consultations|Communication|AI usage and cost|Automations|Alerts|Acquisition|Engagement|Visitor funnels|Landing pages|Observations', `the tabs: ${tabs.join('|')}`)
     const answer = await api(page, '?section=executive&period=last_30_days')
     const data = JSON.parse(answer.text).data
     const requests = data.section.metrics.find((m) => m.id === 'newQuoteRequests')
@@ -341,7 +341,7 @@ const valueOf = async (page, name) => (await card(page, name).locator('p').first
       const p = editor.page
       await open(p)
       const tabs = await p.getByRole('tab').allInnerTexts()
-      expect(!tabs.includes('AI usage and cost') && tabs.includes('Financial pipeline'), `an editor has no AI section: ${tabs.join('|')}`)
+      expect(!tabs.includes('AI usage and cost') && !tabs.includes('Automations') && tabs.includes('Financial pipeline'), `an editor has no AI or automation section: ${tabs.join('|')}`)
       const ai = await api(p, '?section=ai')
       expect(ai.status === 200 && JSON.parse(ai.text).data.section.state === 'not_permitted', 'the server answers not_permitted for the AI section')
       expect(JSON.parse(ai.text).data.section.metrics.length === 0, 'and sends no figure with it')

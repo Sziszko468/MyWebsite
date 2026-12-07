@@ -433,9 +433,9 @@ describe('the service decides by the access it is given, not only by the route',
   it('opens each section only for the permission of the data behind it', () => {
     const state = (access: typeof NONE) => Object.fromEntries(SECTIONS.map((name) => [name, build(access, name).state === 'available']))
     // The visitor sections (PROMPT 39, and the landing pages of PROMPT 40) are about who comes to ask: the requests' permission.
-    expect(state({ requests: true, clients: false, system: false })).toEqual({ executive: true, financial: true, customers: false, funnel: true, projects: false, consultations: true, communication: false, ai: false, alerts: true, acquisition: true, engagement: true, conversion: true, landings: true, insights: true })
-    expect(state({ requests: false, clients: true, system: false })).toEqual({ executive: true, financial: false, customers: true, funnel: false, projects: true, consultations: false, communication: true, ai: false, alerts: true, acquisition: false, engagement: false, conversion: false, landings: false, insights: false })
-    expect(state({ requests: false, clients: false, system: true })).toEqual({ executive: true, financial: false, customers: false, funnel: false, projects: false, consultations: false, communication: false, ai: true, alerts: false, acquisition: false, engagement: false, conversion: false, landings: false, insights: false })
+    expect(state({ requests: true, clients: false, system: false })).toEqual({ executive: true, financial: true, customers: false, funnel: true, projects: false, consultations: true, communication: false, ai: false, automation: false, alerts: true, acquisition: true, engagement: true, conversion: true, landings: true, insights: true })
+    expect(state({ requests: false, clients: true, system: false })).toEqual({ executive: true, financial: false, customers: true, funnel: false, projects: true, consultations: false, communication: true, ai: false, automation: false, alerts: true, acquisition: false, engagement: false, conversion: false, landings: false, insights: false })
+    expect(state({ requests: false, clients: false, system: true })).toEqual({ executive: true, financial: false, customers: false, funnel: false, projects: false, consultations: false, communication: false, ai: true, automation: true, alerts: false, acquisition: false, engagement: false, conversion: false, landings: false, insights: false })
   })
 
   it('builds only the alerts of the areas the access reads, and names the areas left out', () => {

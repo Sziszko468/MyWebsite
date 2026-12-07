@@ -7,7 +7,7 @@ import { fill } from '../i18n'
 import type { AnalyticsText } from '../i18n/analytics'
 import styles from '../styles/analytics.module.scss'
 import { Sparkline } from './Charts'
-import { formatCount, formatDays, formatHours, formatMoney, formatPercent, formatUsd, humanize, word } from './format'
+import { formatCount, formatDays, formatHours, formatMilliseconds, formatMoney, formatPercent, formatUsd, humanize, word } from './format'
 import { directionOf, unitOf, type Unit } from './model'
 import { useAnalyticsLanguage, useAnalyticsText } from './text'
 
@@ -29,6 +29,8 @@ export function formatValue(unit: Unit, value: number, language: Language): stri
       return formatDays(value, language)
     case 'usd':
       return formatUsd(value, language)
+    case 'ms':
+      return formatMilliseconds(value, language)
     default:
       return formatCount(value, language)
   }

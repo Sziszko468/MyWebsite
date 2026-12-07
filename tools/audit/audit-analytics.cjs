@@ -24,7 +24,7 @@ const PASSWORD = arg('password', process.env.ADMIN_PASSWORD || '')
 const SIZES = arg('sizes', '1440x900,1024x768,768x1024,390x844,320x640').split(',').map((s) => s.split('x').map(Number))
 const THEMES = arg('themes', 'dark,light').split(',')
 const LANGS = arg('langs', 'en,hu,nl').split(',')
-const SECTIONS = arg('sections', 'executive,financial,customers,funnel,projects,consultations,communication,ai,alerts,acquisition,engagement,conversion,landings,insights').split(',')
+const SECTIONS = arg('sections', 'executive,financial,customers,funnel,projects,consultations,communication,ai,automation,alerts,acquisition,engagement,conversion,landings,insights').split(',')
 const OUT = arg('out', '')
 // An extra query string for every view (PROMPT 32.1), for example `--extra=projectStatus=development`: the notes the project status filter adds are laid out and checked like everything else.
 const EXTRA = arg('extra', '')

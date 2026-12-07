@@ -80,6 +80,8 @@ export interface ProposalInput {
   reason: string
   /** A retry of a failed action: the new proposal points at it, and the first history line says an administrator (not the assistant) made it. */
   retryOf?: string
+  /** PROMPT 41: made by a configured automation of the Automation Center, not by the assistant: the first history line says the server made it. It still waits for a person's approval. */
+  origin?: 'automation'
 }
 
 export function createProposal(app: AppContext, input: ProposalInput): { row: ActionRow; duplicate: boolean } {
@@ -125,7 +127,7 @@ export function createProposal(app: AppContext, input: ProposalInput): { row: Ac
       iso(now),
     )
     const created = getAction(app.db, id)!
-    appendEvent(app, created, { kind: 'proposal_created', actorType: input.retryOf ? 'admin' : 'ai', actorId: input.session.userId, from: null, to: 'proposed', detail: { type: input.type, secondConfirmation: input.assessed.secondConfirmation, ...(input.retryOf ? { retry: true } : {}), reversible: definition.reversible } })
+    appendEvent(app, created, { kind: 'proposal_created', actorType: input.retryOf ? 'admin' : input.origin === 'automation' ? 'server' : 'ai', actorId: input.session.userId, from: null, to: 'proposed', detail: { type: input.type, secondConfirmation: input.assessed.secondConfirmation, ...(input.retryOf ? { retry: true } : {}), ...(input.origin ? { origin: input.origin } : {}), reversible: definition.reversible } })
     move(app, created, 'awaiting_approval', {}, { kind: 'submitted', actorType: 'server', actorId: null })
   })
   return { row: getAction(app.db, id)!, duplicate: false }

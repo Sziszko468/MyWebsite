@@ -29,6 +29,8 @@ export function canOpen(section: SectionName, can: (permission: Permission) => b
     case 'communication':
       return can('clients:read')
     case 'ai':
+    // PROMPT 41: the Automation Center's figures, for whoever may read the Automation Center itself.
+    case 'automation':
       return can('system:read')
     case 'alerts':
       return can('requests:read') || can('clients:read')
@@ -51,6 +53,7 @@ export const SECTION_FILTERS: Record<SectionName, readonly FilterKey[]> = {
   consultations: ['language', 'consultationStatus'],
   communication: ['language'],
   ai: [],
+  automation: [],
   alerts: ['projectStatus'],
   acquisition: ['language'],
   engagement: ['language'],
@@ -155,7 +158,7 @@ export function queryFor(filters: FilterState, section: SectionName, language: A
 
 // ---- presenting a figure -------------------------------------------------------------------------------------------------------------------
 
-export type Unit = 'count' | 'percent' | 'hours' | 'days' | 'usd'
+export type Unit = 'count' | 'percent' | 'hours' | 'days' | 'usd' | 'ms'
 
 /** The unit of a metric whose value is not a plain count. */
 const UNITS: Record<string, Unit> = {
@@ -169,6 +172,7 @@ const UNITS: Record<string, Unit> = {
   landingSubmittedShare: 'percent',
   growthQuoteConsentShare: 'percent',
   growthBookingConsentShare: 'percent',
+  automationAverageDurationMs: 'ms',
 }
 export const unitOf = (id: string): Unit => UNITS[id] ?? 'count'
 

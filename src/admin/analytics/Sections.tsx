@@ -109,13 +109,13 @@ function DataTable({ table }: { table: Table }) {
     if (value === null || value === '') return '—'
     if (column.endsWith('Minor') && typeof value === 'number' && currencyAt >= 0 && (row[currencyAt] === 'EUR' || row[currencyAt] === 'HUF')) return formatMoney(value, row[currencyAt] as 'EUR' | 'HUF', language)
     if (column.endsWith('Usd') && typeof value === 'number') return formatUsd(value, language)
-    if (column === 'averageResponseMs' && typeof value === 'number') return formatMilliseconds(value, language)
+    if ((column === 'averageResponseMs' || column === 'averageDurationMs') && typeof value === 'number') return formatMilliseconds(value, language)
     if (column.endsWith('Percent') && typeof value === 'number') return formatPercent(value, language)
     // Where a visit came from is mostly a site's or a campaign's own word; only the few words of the system are translated.
     if ((column === 'source' || column === 'medium') && typeof value === 'string') return SYSTEM_WORDS.has(value) ? word(t.keys as Record<string, string>, value) : value
     if ((column === 'expectedOn' || column === 'dueOn') && typeof value === 'string') return formatDateOnly(value, language, 'UTC')
     if (typeof value === 'number') return formatCount(value, language)
-    return ['audience', 'status', 'kind', 'scope', 'stage', 'rule', 'entry', 'cta'].includes(column) ? word(t.keys as Record<string, string>, value) : value
+    return ['audience', 'status', 'kind', 'scope', 'stage', 'rule', 'entry', 'cta', 'type'].includes(column) ? word(t.keys as Record<string, string>, value) : value
   }
   const columnName = (column: string) => (t.columns as Record<string, string>)[column] ?? humanize(column)
   // A table that is empty by definition says why in its note; the focusable table region points at that note, so a keyboard or screen-reader user who lands on it hears the reason too.

@@ -40,6 +40,10 @@ import { ExtraEditPage, PackageEditPage, ServiceEditPage } from './pages/Catalog
 import { AiAssistantPage } from './pages/AiAssistantPage'
 import { AnalyticsPage } from './pages/AnalyticsPage'
 import { AutomationActionPage } from './pages/AutomationActionPage'
+import { AutomationCenterDetailPage } from './pages/AutomationCenterDetailPage'
+import { AutomationCenterPage } from './pages/AutomationCenterPage'
+import { AutomationEditPage } from './pages/AutomationEditPage'
+import { AutomationRunPage } from './pages/AutomationRunPage'
 import { AutomationPage } from './pages/AutomationPage'
 import { AiPage } from './pages/AiPage'
 import { ShopComparisonPage } from './pages/ShopComparisonPage'
@@ -134,6 +138,11 @@ function Gate() {
           <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="automation" element={<AutomationPage />} />
           <Route path="automation/:reference" element={<AutomationActionPage />} />
+          <Route path="automation-center" element={<AutomationCenterPage />} />
+          <Route path="automation-center/new" element={<AutomationEditPage />} />
+          <Route path="automation-center/runs/:reference" element={<AutomationRunPage />} />
+          <Route path="automation-center/:reference" element={<AutomationCenterDetailPage />} />
+          <Route path="automation-center/:reference/edit" element={<AutomationEditPage />} />
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="projects/new" element={<ProjectEditPage />} />
           <Route path="projects/settings" element={<ProjectSettingsPage />} />

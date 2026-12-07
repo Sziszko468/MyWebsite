@@ -1,4 +1,8 @@
 import type { AnalyticsLanguage } from '../api/analytics'
+import { centerEn, centerHu, centerNl, type CenterText } from './automationCenter'
+
+/** The automation types by their own names in the Automation Center (PROMPT 41): one dictionary for both screens, never a second copy. */
+const automationTypeWords = (text: CenterText): Record<string, string> => Object.fromEntries(Object.entries(text.types).map(([id, entry]) => [id, entry.name]))
 
 /**
  * The business analytics screen's words (PROMPT 32), in the three languages of the platform. The administration itself speaks Hungarian or English; this screen speaks the language the
@@ -31,6 +35,7 @@ export const analyticsEn = {
     communication: { name: 'Communication', lead: 'Who is waiting for whom, message volume and the time to a first reply. Customer-visible messages only; private notes are never read.' },
     ai: { name: 'AI usage and cost', lead: 'Requests, tokens and cost of the assistants from the usage ledger. Cost is an estimate, not an invoice.' },
     alerts: { name: 'Alerts', lead: 'Things that need attention, found by fixed rules. Nothing is changed automatically.' },
+    automation: { name: 'Automations', lead: 'What the Automation Center has set up and what its automations did, from the stored automations and runs. A preview is not a run, and a proposal is not a completed action. Nothing here estimates time or money saved.' },
   },
   filters: {
     visitLanguage: 'Visit language',
@@ -222,6 +227,14 @@ export const analyticsEn = {
     tasksInProgress: m('Tasks in progress', 'Tasks whose status is In progress, now.'),
     totalCustomers: m('Customer accounts', 'All customer accounts, now.'),
     upcomingConsultations: m('Upcoming consultations', 'Pending or confirmed consultations that start from now on.'),
+    automationsConfigured: m('Automations set up', 'Automations that exist now in any state except cancelled. A snapshot, not a count of the period.'),
+    automationsActive: m('Active automations', 'Automations that are approved and switched on now. A snapshot.'),
+    automationRunsCompleted: m('Runs completed', 'Real runs (not previews) that began in the period and finished without an error.'),
+    automationRunsFailed: m('Runs failed', 'Real runs that began in the period and ended with an error, ran out of time or were interrupted.'),
+    automationRunsSkipped: m('Runs skipped', 'Real runs that began in the period and did nothing because a condition was not met (for example a switch that is off or a permission that is missing). Each run says why.'),
+    automationProposals: m('Proposals made by automations', 'Proposals that real runs of the period prepared for your approval. A proposal is not a completed action: whether it was approved is shown with the proposal.'),
+    automationPendingApprovals: m('Waiting for your approval', 'Automations waiting for approval, and the assistant proposals waiting for your decision now (made by an automation or in the assistant chat: they share one approval list). A snapshot.'),
+    automationAverageDurationMs: m('Average run time', 'Average time of the completed and failed real runs that began in the period. Skipped runs and previews are left out.'),
   },
   moneyMetrics: {
     acceptedQuotationValue: m('Accepted quotation value', 'Total of the quotations accepted in the period, per currency: accepted contract value. It is NOT cash received.'),
@@ -250,6 +263,7 @@ export const analyticsEn = {
     quotationsAcceptedSeries: m('Quotations accepted over time', 'Number of quotations by the time of acceptance.'),
     quotationsDeclinedSeries: m('Quotations declined over time', 'Number of quotations by the time they were declined.'),
     quotationsSentSeries: m('Quotations sent over time', 'Number of quotations by the time they were sent.'),
+    automationRunsSeries: m('Automation runs over time', 'Real runs by the time they began, whatever their outcome. Previews are not counted.'),
   },
   distributions: {
     visitsNewReturning: { label: 'New and returning visits', help: 'Whether the browser had visited before with consent.' },
@@ -277,6 +291,7 @@ export const analyticsEn = {
     requestChannels: m('Where requests came from', 'The channel stored on each request: shop, AI assistant, contact form or other.'),
     servicesRequested: m('Services asked for', 'Requests of the period that asked for each service. An inquiry is not a purchase; the accepted count is requests whose quotation was accepted.'),
     tasksByStatus: m('Tasks by status', 'Tasks of active projects by their status now.'),
+    automationRunsByType: m('Runs by automation type', 'Real runs of the period by the type of the automation that made them.'),
   },
   tables: {
     acquisitionSources: { label: 'Sources of this visit (last touch)', help: 'Visits by the source and medium they arrived with.' },
@@ -305,6 +320,7 @@ export const analyticsEn = {
     aiUsageByAudience: m('Usage by assistant', 'Visitor and administrator assistants separately, and together. Reserved cost is a hold that was never reconciled, not spend.'),
     projectWorkload: m('Workload of active projects', 'Open and overdue tasks per active project.'),
     upcomingDeadlines: m('Deadlines in the next 14 days', 'Milestones and tasks of active projects that are due in the next two weeks.'),
+    automationTypeActivity: m('Activity by automation type', 'Real runs of the period per type: how many completed, failed or were skipped, and their average time.'),
   },
   columns: {
     source: 'Source',
@@ -381,6 +397,10 @@ export const analyticsEn = {
     expectedOn: 'Expected',
     kind: 'Kind',
     dueOn: 'Due',
+    type: 'Type',
+    runs: 'Runs',
+    skipped: 'Skipped',
+    averageDurationMs: 'Average time',
   },
   keys: {
     new_visit: 'New',
@@ -512,6 +532,7 @@ export const analyticsEn = {
     lifecycleProjectStarted: 'Has a project',
     lifecycleProjectCompleted: 'Has a completed project',
     lifecycleReturning: 'Returning customer',
+    ...automationTypeWords(centerEn),
   },
   reasons: {
     collection_off: 'Measurement is off.',
@@ -531,6 +552,9 @@ export const analyticsEn = {
     no_requests_in_period: 'No consultation was requested in this period.',
     no_completed_projects_with_start_date: 'No project with a start date was completed in this period.',
     no_milestones_due_in_period: 'No milestone was due in this period.',
+    no_automations_yet: 'No automation has been set up yet, so there is nothing to count. It is not zero.',
+    before_first_automation: 'The period ends before the first automation was set up.',
+    no_runs: 'No real run finished in this period, so there is no time to average.',
   },
   limitations: {
     consented_visits_only: 'Only visitors who agreed to measurement are counted: these are not total visitor numbers.',
@@ -609,6 +633,12 @@ export const analyticsEn = {
     snapshots_not_compared: 'A figure that describes the situation now is not compared with a past period: no history of it is stored.',
     status_snapshot_not_a_funnel: 'The statuses now are a snapshot; they are not used to compute a conversion.',
     usd_unit: 'AI cost is in US dollars, the unit the usage ledger keeps; it is never converted.',
+    real_runs_only: 'Only real runs are counted: previews change nothing and are left out.',
+    proposal_is_not_action: 'A proposal an automation made is counted as a proposal, never as a completed action.',
+    no_benefit_estimates: 'Nothing here estimates time or money saved: only what was stored is counted.',
+    scheduled_runs_need_evaluation: 'Scheduled automations run only when the server checks what is due (the daily maintenance, or “Check what is due now”). There is no separate timer, so a run can come later than its time.',
+    no_automations_yet: 'No automation has been set up yet.',
+    before_first_automation: 'The period is earlier than the first automation.',
   },
   growth: {
     basis: { title: 'About these figures', source: 'Source', period: 'Period', filters: 'Filters', limits: 'Limits', periodValue: '{from} to {to}' },
@@ -705,6 +735,7 @@ export const analyticsHu: AnalyticsText = {
     communication: { name: 'Kommunikáció', lead: 'Ki kire vár, az üzenetek mennyisége és az első válaszig eltelt idő. Csak ügyfél számára látható üzenetek; a privát jegyzeteket soha nem olvassa.' },
     ai: { name: 'AI-használat és költség', lead: 'Az asszisztensek kérései, tokenjei és költsége a használati naplóból. A költség becslés, nem számla.' },
     alerts: { name: 'Riasztások', lead: 'Rögzített szabályokkal talált, figyelmet igénylő dolgok. Semmi nem változik automatikusan.' },
+    automation: { name: 'Automatizmusok', lead: 'Mit állítottál be az automatizálási központban, és mit csináltak az automatizmusok, a tárolt automatizmusokból és futásokból. Az előnézet nem futás, a javaslat pedig nem elvégzett művelet. Itt semmi nem becsül megtakarított időt vagy pénzt.' },
   },
   filters: {
     visitLanguage: 'A látogatás nyelve',
@@ -896,6 +927,14 @@ export const analyticsHu: AnalyticsText = {
     tasksInProgress: m('Folyamatban lévő feladatok', 'A Folyamatban állapotú feladatok, most.'),
     totalCustomers: m('Ügyfélfiókok', 'Az összes ügyfélfiók, most.'),
     upcomingConsultations: m('Közelgő konzultációk', 'A mostantól kezdődő, függőben lévő vagy megerősített konzultációk.'),
+    automationsConfigured: m('Beállított automatizmusok', 'A most létező automatizmusok, a visszavontak kivételével bármilyen állapotban. Pillanatkép, nem az időszak számlálása.'),
+    automationsActive: m('Aktív automatizmusok', 'A jóváhagyott és most bekapcsolt automatizmusok. Pillanatkép.'),
+    automationRunsCompleted: m('Sikeres futások', 'Az időszakban indult valódi (nem előnézeti) futások, amelyek hiba nélkül befejeződtek.'),
+    automationRunsFailed: m('Sikertelen futások', 'Az időszakban indult valódi futások, amelyek hibával álltak le, kifutottak az időből vagy megszakadtak.'),
+    automationRunsSkipped: m('Kihagyott futások', 'Az időszakban indult valódi futások, amelyek nem csináltak semmit, mert egy feltétel nem teljesült (például egy kapcsoló ki van kapcsolva, vagy hiányzik egy jogosultság). Minden futás megmondja, miért.'),
+    automationProposals: m('Automatizmusok javaslatai', 'Az időszak valódi futásai által a jóváhagyásodra előkészített javaslatok. A javaslat nem elvégzett művelet: hogy jóváhagyták-e, azt a javaslatnál látod.'),
+    automationPendingApprovals: m('Jóváhagyásodra vár', 'A jóváhagyásra váró automatizmusok és a most döntésedre váró asszisztensjavaslatok (akár egy automatizmus, akár az asszisztenssel folytatott beszélgetés készítette: egy közös jóváhagyási listán vannak). Pillanatkép.'),
+    automationAverageDurationMs: m('Átlagos futásidő', 'Az időszakban indult sikeres és sikertelen valódi futások átlagos ideje. A kihagyott futások és az előnézetek nem számítanak bele.'),
   },
   moneyMetrics: {
     acceptedQuotationValue: m('Elfogadott ajánlatok értéke', 'Az időszakban elfogadott ajánlatok összege pénznemenként: elfogadott szerződéses érték. NEM beérkezett pénz.'),
@@ -924,6 +963,7 @@ export const analyticsHu: AnalyticsText = {
     quotationsAcceptedSeries: m('Elfogadott ajánlatok az időben', 'Az ajánlatok száma az elfogadás ideje szerint.'),
     quotationsDeclinedSeries: m('Elutasított ajánlatok az időben', 'Az ajánlatok száma az elutasítás ideje szerint.'),
     quotationsSentSeries: m('Elküldött ajánlatok az időben', 'Az ajánlatok száma a küldés ideje szerint.'),
+    automationRunsSeries: m('Automatizmusok futásai az időben', 'A valódi futások az indulásuk ideje szerint, bármi lett az eredményük. Az előnézetek nem számítanak.'),
   },
   distributions: {
     visitsNewReturning: { label: 'Új és visszatérő látogatások', help: 'Hogy a böngésző járt-e már itt beleegyezéssel.' },
@@ -951,6 +991,7 @@ export const analyticsHu: AnalyticsText = {
     requestChannels: m('Honnan jöttek a kérések', 'A kérésen tárolt csatorna: webshop, AI-asszisztens, kapcsolatfelvételi űrlap vagy egyéb.'),
     servicesRequested: m('Kért szolgáltatások', 'Az időszak kérései, amelyek az egyes szolgáltatásokat kérték. Az érdeklődés nem vásárlás; az elfogadott szám azon kérések száma, amelyek ajánlatát elfogadták.'),
     tasksByStatus: m('Feladatok állapot szerint', 'Az aktív projektek feladatai a mostani állapotuk szerint.'),
+    automationRunsByType: m('Futások automatizmusfajta szerint', 'Az időszak valódi futásai aszerint, hogy milyen fajta automatizmus indította őket.'),
   },
   tables: {
     acquisitionSources: { label: 'A látogatás forrásai (utolsó érintés)', help: 'Látogatások az érkezéskor ismert forrás és csatorna szerint.' },
@@ -979,6 +1020,7 @@ export const analyticsHu: AnalyticsText = {
     aiUsageByAudience: m('Használat asszisztensenként', 'A látogatói és az admin asszisztens külön, majd együtt. A lefoglalt költség egy soha nem lezárt tartalék, nem költés.'),
     projectWorkload: m('Az aktív projektek terhelése', 'Nyitott és lejárt feladatok aktív projektenként.'),
     upcomingDeadlines: m('Határidők a következő 14 napban', 'Az aktív projektek következő két hétben esedékes mérföldkövei és feladatai.'),
+    automationTypeActivity: m('Tevékenység automatizmusfajta szerint', 'Az időszak valódi futásai fajtánként: hány sikerült, hány hibázott, hányat hagyott ki, és mennyi volt az átlagos idejük.'),
   },
   columns: {
     source: 'Forrás',
@@ -1055,6 +1097,10 @@ export const analyticsHu: AnalyticsText = {
     expectedOn: 'Várható',
     kind: 'Fajta',
     dueOn: 'Határidő',
+    type: 'Fajta',
+    runs: 'Futások',
+    skipped: 'Kihagyva',
+    averageDurationMs: 'Átlagos idő',
   },
   keys: {
     new_visit: 'Új',
@@ -1181,6 +1227,7 @@ export const analyticsHu: AnalyticsText = {
     lifecycleProjectStarted: 'Van projektje',
     lifecycleProjectCompleted: 'Van befejezett projektje',
     lifecycleReturning: 'Visszatérő ügyfél',
+    ...automationTypeWords(centerHu),
   },
   reasons: {
     collection_off: 'A mérés ki van kapcsolva.',
@@ -1200,6 +1247,9 @@ export const analyticsHu: AnalyticsText = {
     no_requests_in_period: 'Ebben az időszakban nem kértek konzultációt.',
     no_completed_projects_with_start_date: 'Ebben az időszakban nem fejeződött be kezdő dátummal rendelkező projekt.',
     no_milestones_due_in_period: 'Ebben az időszakban nem volt esedékes mérföldkő.',
+    no_automations_yet: 'Még nincs beállított automatizmus, így nincs mit megszámolni. Ez nem nulla.',
+    before_first_automation: 'Az időszak az első automatizmus beállítása előtt véget ér.',
+    no_runs: 'Ebben az időszakban egy valódi futás sem fejeződött be, így nincs mit átlagolni.',
   },
   limitations: {
     consented_visits_only: 'Csak a mérésbe beleegyező látogatókat számoljuk: ez nem a teljes látogatószám.',
@@ -1278,6 +1328,12 @@ export const analyticsHu: AnalyticsText = {
     snapshots_not_compared: 'A mostani helyzetet leíró számot nem hasonlítjuk múltbeli időszakhoz: a történetét nem tároljuk.',
     status_snapshot_not_a_funnel: 'A mostani állapotok pillanatkép; nem használjuk őket konverzió számítására.',
     usd_unit: 'Az AI-költség amerikai dollárban van, ebben vezeti a használati napló; soha nem váltjuk át.',
+    real_runs_only: 'Csak a valódi futások számítanak: az előnézet nem változtat semmin, ezért kimarad.',
+    proposal_is_not_action: 'Az automatizmus javaslata javaslatként számít, soha nem elvégzett műveletként.',
+    no_benefit_estimates: 'Itt semmi nem becsül megtakarított időt vagy pénzt: csak a tárolt adatokat számoljuk.',
+    scheduled_runs_need_evaluation: 'Az ütemezett automatizmusok csak akkor futnak, amikor a szerver megnézi, mi esedékes (a napi karbantartáskor, vagy amikor megnyomod „Az esedékesek ellenőrzése most” gombot). Nincs külön időzítő, ezért egy futás később jöhet, mint az ideje.',
+    no_automations_yet: 'Még nincs beállított automatizmus.',
+    before_first_automation: 'Az időszak korábbi, mint az első automatizmus.',
   },
   growth: {
     basis: { title: 'Ezekről az adatokról', source: 'Forrás', period: 'Időszak', filters: 'Szűrők', limits: 'Korlátok', periodValue: '{from} – {to}' },
@@ -1372,6 +1428,7 @@ export const analyticsNl: AnalyticsText = {
     communication: { name: 'Communicatie', lead: 'Wie op wie wacht, berichtvolume en de tijd tot een eerste antwoord. Alleen voor de klant zichtbare berichten; privénotities worden nooit gelezen.' },
     ai: { name: 'AI-gebruik en kosten', lead: 'Verzoeken, tokens en kosten van de assistenten uit het gebruiksregister. Kosten zijn een schatting, geen factuur.' },
     alerts: { name: 'Meldingen', lead: 'Zaken die aandacht nodig hebben, gevonden met vaste regels. Er wordt niets automatisch gewijzigd.' },
+    automation: { name: 'Automatiseringen', lead: 'Wat het automatiseringscentrum heeft ingesteld en wat de automatiseringen deden, uit de opgeslagen automatiseringen en uitvoeringen. Een voorbeeld is geen uitvoering, en een voorstel is geen uitgevoerde actie. Niets hier schat bespaarde tijd of bespaard geld.' },
   },
   filters: {
     visitLanguage: 'Taal van het bezoek',
@@ -1563,6 +1620,14 @@ export const analyticsNl: AnalyticsText = {
     tasksInProgress: m('Taken in uitvoering', 'Taken met de status In uitvoering, nu.'),
     totalCustomers: m('Klantaccounts', 'Alle klantaccounts, nu.'),
     upcomingConsultations: m('Aankomende consulten', 'In afwachting zijnde of bevestigde consulten die vanaf nu beginnen.'),
+    automationsConfigured: m('Ingestelde automatiseringen', 'Automatiseringen die nu bestaan, in elke status behalve geannuleerd. Een momentopname, geen telling van de periode.'),
+    automationsActive: m('Actieve automatiseringen', 'Automatiseringen die goedgekeurd en nu ingeschakeld zijn. Een momentopname.'),
+    automationRunsCompleted: m('Geslaagde uitvoeringen', 'Echte uitvoeringen (geen voorbeelden) die in de periode begonnen en zonder fout eindigden.'),
+    automationRunsFailed: m('Mislukte uitvoeringen', 'Echte uitvoeringen die in de periode begonnen en eindigden met een fout, te lang duurden of werden onderbroken.'),
+    automationRunsSkipped: m('Overgeslagen uitvoeringen', 'Echte uitvoeringen die in de periode begonnen en niets deden omdat niet aan een voorwaarde was voldaan (bijvoorbeeld een schakelaar die uit staat of een ontbrekende bevoegdheid). Elke uitvoering zegt waarom.'),
+    automationProposals: m('Voorstellen van automatiseringen', 'Voorstellen die echte uitvoeringen van de periode voor jouw goedkeuring klaarzetten. Een voorstel is geen uitgevoerde actie: of het is goedgekeurd, staat bij het voorstel.'),
+    automationPendingApprovals: m('Wacht op jouw goedkeuring', 'Automatiseringen die op goedkeuring wachten, en voorstellen van de assistent die nu op jouw besluit wachten (gemaakt door een automatisering of in het gesprek met de assistent: ze staan op één goedkeuringslijst). Een momentopname.'),
+    automationAverageDurationMs: m('Gemiddelde uitvoeringstijd', 'Gemiddelde tijd van de geslaagde en mislukte echte uitvoeringen die in de periode begonnen. Overgeslagen uitvoeringen en voorbeelden tellen niet mee.'),
   },
   moneyMetrics: {
     acceptedQuotationValue: m('Waarde geaccepteerde offertes', 'Totaal van de in de periode geaccepteerde offertes per valuta: geaccepteerde contractwaarde. GEEN ontvangen geld.'),
@@ -1591,6 +1656,7 @@ export const analyticsNl: AnalyticsText = {
     quotationsAcceptedSeries: m('Geaccepteerde offertes in de tijd', 'Aantal offertes op het moment van accepteren.'),
     quotationsDeclinedSeries: m('Afgewezen offertes in de tijd', 'Aantal offertes op het moment van afwijzen.'),
     quotationsSentSeries: m('Verstuurde offertes in de tijd', 'Aantal offertes op het moment van versturen.'),
+    automationRunsSeries: m('Uitvoeringen van automatiseringen in de tijd', 'Echte uitvoeringen op het moment dat ze begonnen, ongeacht de uitkomst. Voorbeelden tellen niet mee.'),
   },
   distributions: {
     visitsNewReturning: { label: 'Nieuwe en terugkerende bezoeken', help: 'Of de browser al eerder met toestemming was geweest.' },
@@ -1618,6 +1684,7 @@ export const analyticsNl: AnalyticsText = {
     requestChannels: m('Waar aanvragen vandaan kwamen', 'Het kanaal dat bij elke aanvraag is opgeslagen: winkel, AI-assistent, contactformulier of overig.'),
     servicesRequested: m('Gevraagde diensten', 'Aanvragen van de periode die om elke dienst vroegen. Een aanvraag is geen aankoop; het aantal geaccepteerd telt aanvragen waarvan de offerte is geaccepteerd.'),
     tasksByStatus: m('Taken naar status', 'Taken van actieve projecten naar hun status nu.'),
+    automationRunsByType: m('Uitvoeringen per soort automatisering', 'Echte uitvoeringen van de periode naar de soort automatisering die ze startte.'),
   },
   tables: {
     acquisitionSources: { label: 'Bronnen van dit bezoek (laatste contact)', help: 'Bezoeken per bron en medium waarmee ze binnenkwamen.' },
@@ -1646,6 +1713,7 @@ export const analyticsNl: AnalyticsText = {
     aiUsageByAudience: m('Gebruik per assistent', 'Bezoekers- en beheerdersassistent apart en samen. Gereserveerde kosten zijn een reservering die nooit is afgerekend, geen uitgave.'),
     projectWorkload: m('Werkdruk van actieve projecten', 'Open en verlopen taken per actief project.'),
     upcomingDeadlines: m('Deadlines in de komende 14 dagen', 'Mijlpalen en taken van actieve projecten die in de komende twee weken aflopen.'),
+    automationTypeActivity: m('Activiteit per soort automatisering', 'Echte uitvoeringen van de periode per soort: hoeveel slaagden, mislukten of werden overgeslagen, en hun gemiddelde tijd.'),
   },
   columns: {
     source: 'Bron',
@@ -1722,6 +1790,10 @@ export const analyticsNl: AnalyticsText = {
     expectedOn: 'Verwacht',
     kind: 'Soort',
     dueOn: 'Deadline',
+    type: 'Soort',
+    runs: 'Uitvoeringen',
+    skipped: 'Overgeslagen',
+    averageDurationMs: 'Gemiddelde tijd',
   },
   keys: {
     new_visit: 'Nieuw',
@@ -1848,6 +1920,7 @@ export const analyticsNl: AnalyticsText = {
     lifecycleProjectStarted: 'Heeft een project',
     lifecycleProjectCompleted: 'Heeft een voltooid project',
     lifecycleReturning: 'Terugkerende klant',
+    ...automationTypeWords(centerNl),
   },
   reasons: {
     collection_off: 'Meten staat uit.',
@@ -1867,6 +1940,9 @@ export const analyticsNl: AnalyticsText = {
     no_requests_in_period: 'In deze periode is geen consult aangevraagd.',
     no_completed_projects_with_start_date: 'In deze periode is geen project met een startdatum voltooid.',
     no_milestones_due_in_period: 'In deze periode liep geen mijlpaal af.',
+    no_automations_yet: 'Er is nog geen automatisering ingesteld, dus er valt niets te tellen. Het is geen nul.',
+    before_first_automation: 'De periode eindigt voordat de eerste automatisering werd ingesteld.',
+    no_runs: 'In deze periode is geen echte uitvoering geëindigd, dus er is geen tijd om te middelen.',
   },
   limitations: {
     consented_visits_only: 'Alleen bezoekers die instemden met meten worden geteld: dit zijn geen totale bezoekersaantallen.',
@@ -1945,6 +2021,12 @@ export const analyticsNl: AnalyticsText = {
     snapshots_not_compared: 'Een cijfer over de situatie nu wordt niet met een eerdere periode vergeleken: de geschiedenis ervan wordt niet bewaard.',
     status_snapshot_not_a_funnel: 'De statussen nu zijn een momentopname; ze worden niet gebruikt om een conversie te berekenen.',
     usd_unit: 'AI-kosten staan in Amerikaanse dollars, de eenheid van het gebruiksregister; ze worden nooit omgerekend.',
+    real_runs_only: 'Alleen echte uitvoeringen tellen: een voorbeeld verandert niets en blijft buiten beschouwing.',
+    proposal_is_not_action: 'Een voorstel van een automatisering telt als voorstel, nooit als uitgevoerde actie.',
+    no_benefit_estimates: 'Niets hier schat bespaarde tijd of bespaard geld: alleen wat is opgeslagen wordt geteld.',
+    scheduled_runs_need_evaluation: 'Geplande automatiseringen lopen alleen wanneer de server controleert wat aan de beurt is (het dagelijkse onderhoud, of “Nu controleren wat aan de beurt is”). Er is geen aparte timer, dus een uitvoering kan later komen dan haar tijd.',
+    no_automations_yet: 'Er is nog geen automatisering ingesteld.',
+    before_first_automation: 'De periode ligt vóór de eerste automatisering.',
   },
   growth: {
     basis: { title: 'Over deze cijfers', source: 'Bron', period: 'Periode', filters: 'Filters', limits: 'Beperkingen', periodValue: '{from} t/m {to}' },

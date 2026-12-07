@@ -59,6 +59,7 @@ export const hu: AdminText = {
     fullExperience: 'FULL EXPERIENCE',
     assistant: 'AI admin asszisztens',
     automation: 'Automatizálás',
+    automationCenter: 'Automatizálási központ',
     ai: 'AI asszisztens',
     texts: 'Weboldal-szövegek',
     settings: 'Beállítások',

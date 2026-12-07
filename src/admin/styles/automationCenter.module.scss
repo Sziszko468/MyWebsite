@@ -1,0 +1,249 @@
+@use '../../styles/mixins' as m;
+
+/*
+ * The Automation Center (PROMPT 41). It reuses the controlled automation's layout (automation.module.scss: filters, tables, blocks, notices) and adds only what it needs of its own:
+ * the state labels of automations and runs, the overview's figures, the configuration form and the approval box. Colours are the administration's tokens; a state is always a word on
+ * a bordered label, never a colour alone. Nothing here moves.
+ */
+
+.state {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+
+  &[data-state='active'],
+  &[data-state='completed'] {
+    border-color: var(--admin-success);
+    color: var(--admin-success);
+  }
+
+  &[data-state='awaiting_approval'],
+  &[data-state='paused'],
+  &[data-state='running'] {
+    border-color: var(--admin-warning);
+    color: var(--admin-warning);
+  }
+
+  &[data-state='failed'] {
+    border-color: var(--admin-danger);
+    color: var(--admin-danger);
+  }
+
+  &[data-state='draft'],
+  &[data-state='skipped'] {
+    border-style: dashed;
+  }
+
+  &[data-state='disabled'],
+  &[data-state='cancelled'] {
+    border-style: dashed;
+    color: var(--color-text-secondary);
+  }
+}
+
+/* What a type may do: a word, with a solid border for "read only" and a double one for "needs approval". */
+.risk {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+
+  &[data-class='proposal'] {
+    border: 3px double var(--admin-warning);
+  }
+}
+
+.stats {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @include m.up('md') {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @include m.up('xl') {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.columns {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+
+  @include m.up('lg') {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+
+  p {
+    margin: 0;
+  }
+}
+
+.lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    padding-bottom: var(--space-2);
+    border-bottom: var(--border-width) solid var(--color-divider);
+    font-size: var(--fs-sm);
+    overflow-wrap: anywhere;
+  }
+
+  li:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  a {
+    color: var(--color-text);
+    font-weight: var(--fw-semibold);
+    text-underline-offset: 0.2em;
+  }
+}
+
+.lineHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+
+  /* The link that heads a line is a target of its own, not a word in a sentence: at least 24 px tall (WCAG 2.5.8). */
+  > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.groupTitle {
+  margin: var(--space-5) 0 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ---- the configuration form ---- */
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 44rem;
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+
+  @include m.up(md) {
+    padding: var(--space-5);
+  }
+}
+
+.formGrid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  align-items: start;
+}
+
+/* ---- the approval and the controls ---- */
+
+.approval {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-left: 4px solid var(--admin-warning);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+
+  p {
+    margin: 0;
+  }
+}
+
+.controls {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+
+  p {
+    margin: 0;
+  }
+}
+
+.config {
+  margin: 0;
+  padding: 0;
+}
+
+/* The technical details, folded away. */
+.details {
+  min-width: 0;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+
+  > summary {
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    line-height: 1.8;
+    cursor: pointer;
+  }
+
+  > :not(summary) {
+    margin: 0 var(--space-3) var(--space-3);
+  }
+}
+
+.code {
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  .controls,
+  .approval,
+  .form {
+    display: none;
+  }
+}

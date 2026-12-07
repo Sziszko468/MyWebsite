@@ -151,8 +151,8 @@ export interface Meta {
   currencyNote: 'never_summed_across_currencies'
 }
 
-export type SectionName = 'executive' | 'financial' | 'customers' | 'funnel' | 'projects' | 'consultations' | 'communication' | 'ai' | 'alerts' | GrowthSectionName
-export const SECTIONS: readonly SectionName[] = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts', 'acquisition', 'engagement', 'conversion', 'landings', 'insights']
+export type SectionName = 'executive' | 'financial' | 'customers' | 'funnel' | 'projects' | 'consultations' | 'communication' | 'ai' | 'automation' | 'alerts' | GrowthSectionName
+export const SECTIONS: readonly SectionName[] = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'automation', 'alerts', 'acquisition', 'engagement', 'conversion', 'landings', 'insights']
 /** The sections about visitors (PROMPT 39, modules/analytics/growth.ts). */
 export type GrowthSectionName = 'acquisition' | 'engagement' | 'conversion' | 'landings' | 'insights'
 

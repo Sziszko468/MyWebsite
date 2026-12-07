@@ -62,6 +62,7 @@ export const en = {
     fullExperience: 'FULL EXPERIENCE',
     assistant: 'AI admin assistant',
     automation: 'Automation',
+    automationCenter: 'Automation Center',
     ai: 'AI assistant',
     texts: 'Website texts',
     settings: 'Settings',

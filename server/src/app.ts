@@ -18,6 +18,7 @@ import { aiRoutes } from './modules/ai/routes.ts'
 import { adminAssistantRoutes } from './modules/ai/adminassistant/routes.ts'
 import { analyticsRoutes } from './modules/analytics/routes.ts'
 import { automationRoutes } from './modules/ai/automation/routes.ts'
+import { automationCenterRoutes } from './modules/automation/routes.ts'
 import { originIsThisHost, resolveSession, sameOrigin, sessionCookieName, verifySessionCsrf } from './modules/auth/sessions.ts'
 import { consultationIndexable } from './modules/bookings/public.ts'
 import { bookingRoutes } from './modules/bookings/routes.ts'
@@ -92,7 +93,7 @@ export function createApp(deps: AppDeps): App {
   context.assistant = new Assistant(context, deps.aiModel ?? null)
 
   const router = new Router()
-  router.add(...healthRoutes(context), ...contactRoutes(context), ...quoteRoutes(context), ...bookingRoutes(context), ...customerRoutes(context), ...workRoutes(context), ...deliverableRoutes(context), ...communicationRoutes(context), ...catalogRoutes(context), ...projectRoutes(context), ...profileRoutes(context), ...emailRoutes(context), ...aiRoutes(context), ...adminAssistantRoutes(), ...automationRoutes(), ...analyticsRoutes(), ...adminRoutes(context))
+  router.add(...healthRoutes(context), ...contactRoutes(context), ...quoteRoutes(context), ...bookingRoutes(context), ...customerRoutes(context), ...workRoutes(context), ...deliverableRoutes(context), ...communicationRoutes(context), ...catalogRoutes(context), ...projectRoutes(context), ...profileRoutes(context), ...emailRoutes(context), ...aiRoutes(context), ...adminAssistantRoutes(), ...automationRoutes(), ...automationCenterRoutes(), ...analyticsRoutes(), ...adminRoutes(context))
 
   const sweeper = setInterval(() => {
     limiters.sweep()

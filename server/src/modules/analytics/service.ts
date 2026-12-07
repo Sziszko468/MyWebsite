@@ -9,6 +9,7 @@ import { alertsSection } from './alerts.ts'
 import { acquisitionSection, conversionSection, engagementSection } from './growth.ts'
 import { insightsSection } from './insights.ts'
 import { landingsSection } from './landings.ts'
+import { automationSection } from './automation.ts'
 import { emptySection, notPermitted, unavailable, withNote, type Filters, type FilterNote, type Meta, type Section, type SectionName, SECTIONS } from './model.ts'
 import { communicationMetrics, communicationSection, consultationSection, customerSection, flowOf, projectMetrics, projectSection } from './operations.ts'
 import { resolvePeriod, validZone, type Period } from './period.ts'
@@ -160,6 +161,10 @@ export function buildSectionFor(app: AppContext, access: Access, name: SectionNa
       break
     case 'ai':
       section = access.system ? aiSection(ctx) : notAllowed(name)
+      break
+    // PROMPT 41: the Automation Center's configured automations and runs (the system's data).
+    case 'automation':
+      section = access.system ? automationSection(ctx) : notAllowed(name)
       break
     case 'alerts':
       section = access.requests || access.clients ? alertsSection(ctx, { requests: access.requests, clients: access.clients }) : notAllowed(name)
