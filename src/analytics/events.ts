@@ -72,7 +72,9 @@ export const FORM_IDS = ['quote', 'full-experience', 'contact', 'booking'] as co
 export type FormId = (typeof FORM_IDS)[number]
 
 /** The calls to action that can be reported. An element is marked with `data-cta="<id>"`; any other value is ignored. */
-export const CTA_IDS = ['header-start', 'hero-projects', 'hero-contact', 'shop-services', 'service-quote', 'package-quote', 'full-experience-start', 'project-contact', 'project-demo', 'final-contact', 'consultation-book'] as const
+export const CTA_IDS = ['header-start', 'hero-projects', 'hero-contact', 'shop-services', 'service-quote', 'package-quote', 'full-experience-start', 'project-contact', 'project-demo', 'final-contact', 'consultation-book',
+  // PROMPT 40: the starting points, the closing bands and the links between projects, services and packages.
+  'solution-primary', 'solution-alternative', 'next-quote', 'next-full-experience', 'next-consultation', 'next-contact', 'starting-point', 'package-link', 'project-service', 'lab-experiences', 'build-service'] as const
 export type CtaId = (typeof CTA_IDS)[number]
 
 export const CONTACT_CHANNELS = ['email', 'phone', 'github', 'linkedin', 'website', 'other'] as const

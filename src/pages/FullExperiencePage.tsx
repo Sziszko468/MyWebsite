@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { ConsultationCta } from '../components/consultation/ConsultationCta'
+import { StickyCta } from '../components/shop/StickyCta'
 import { FinalCta } from '../components/home/FinalCta'
 import { Button } from '../components/Button/Button'
 import { Container } from '../components/Container/Container'
@@ -18,6 +19,9 @@ import { useShopText } from '../shop/useShopText'
 import { fill, pad } from '../utils/format'
 import styles from './FullExperiencePage.module.scss'
 
+/** The closing band hides the phone's bar (a constant: the bar watches the elements again whenever the list changes). */
+const STICKY_HIDE_ON: readonly string[] = ['start']
+
 /**
  * FULL EXPERIENCE: the flagship offer's own page. A dark, large-type opening that says what it is (the administrator's words), the
  * development stages it can cover, the optional components, how it works, why it has no price, the questions and the way to start.
@@ -35,7 +39,7 @@ export function FullExperiencePage() {
 
   return (
     <div className={styles.page}>
-      <section className={styles.hero} data-theme="dark" aria-labelledby={ids.title}>
+      <section id="hero" className={styles.hero} data-theme="dark" aria-labelledby={ids.title}>
         <div className={styles.glow} aria-hidden="true" />
         <SpeedLines className={styles.lines} seed={7} />
         <Container size="wide" className={styles.heroInner}>
@@ -151,7 +155,9 @@ export function FullExperiencePage() {
 
       <ConsultationCta />
 
-      <FinalCta id="start" tone="dark" copy={{ title: c.finalTitle, text: c.finalText, cta: offer.hero.primaryCta[lang] }} action={{ to: SHOP_PATHS.fullExperienceStart }} />
+      <FinalCta id="start" tone="dark" copy={{ title: c.finalTitle, text: c.finalText, cta: offer.hero.primaryCta[lang] }} action={{ to: SHOP_PATHS.fullExperienceStart }} cta="full-experience-start" />
+      {/* PROMPT 40: a phone keeps the way in within reach once the first screen is passed, as on a service's page. */}
+      <StickyCta label={offer.hero.eyebrow[lang]} action={offer.hero.primaryCta[lang]} to={SHOP_PATHS.fullExperienceStart} cta="full-experience-start" after="hero" hideOn={STICKY_HIDE_ON} />
     </div>
   )
 }

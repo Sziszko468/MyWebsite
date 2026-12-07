@@ -4,6 +4,7 @@ import { track } from '../analytics/tracker'
 import { ArchitectureDiagram } from '../components/project/ArchitectureDiagram'
 import { FeatureList } from '../components/project/FeatureList'
 import { Button } from '../components/Button/Button'
+import { ProjectServices } from '../components/conversion/ProjectServices'
 import { Container } from '../components/Container/Container'
 import { pad, fill } from '../utils/format'
 import { Gallery, Lightbox } from '../components/project/Gallery'
@@ -120,6 +121,9 @@ export function ProjectPage({ record, viaLink = false }: { record: ProjectRecord
 
       {/* A demo switched on for this project (a registered type that suits it) has its entry here, outside the numbered bands, so they keep their numbers. A preview has none. */}
       {demo && !record.preview && card.detailPath !== null && <DemoEntry slug={card.slug} demo={demo} />}
+
+      {/* PROMPT 40: the services this project shows, so the way from the case study to the offer is not only at the end of the page. */}
+      {!record.preview && <ProjectServices slug={card.slug} />}
 
       {bands.map((band, position) => (
         <Band key={band.id} id={band.id} tone={toneOf(position)} index={pad(position + 1)} title={band.title} large={band.large}>

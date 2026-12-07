@@ -27,7 +27,12 @@ import { addsOver, levelOf, tierOf } from '../shop/tiers'
 import { useShopText } from '../shop/useShopText'
 import { fill } from '../utils/format'
 import { NotFoundPage } from './NotFoundPage'
+import { TalkFirst } from '../components/conversion/Conversion'
+import { StickyCta } from '../components/shop/StickyCta'
 import styles from './PackagePage.module.scss'
+
+/** The closing band hides the phone's bar (a constant: the bar watches the elements again whenever the list changes). */
+const STICKY_HIDE_ON: readonly string[] = ['start']
 
 /**
  * A package's own page: what it is and who it is for, what is included, the features one by one with how the package relates to each,
@@ -72,7 +77,7 @@ export function PackagePage({ packageId }: { packageId: PackageId }) {
 
   return (
     <div className={styles.page} data-package={pkg.id}>
-      <section className={styles.hero} aria-labelledby={ids.title}>
+      <section id="hero" className={styles.hero} aria-labelledby={ids.title}>
         <Container size="wide" className={styles.heroInner}>
           <Breadcrumbs
             items={[
@@ -298,7 +303,8 @@ export function PackagePage({ packageId }: { packageId: PackageId }) {
         </Container>
       </Section>
 
-      <FinalCta id="start" tone="dark" copy={{ title: c.ctaTitle, text: c.ctaText, cta: fill(tiers.compare.start, { name: pkg.name }) }} action={{ to: start }} />
+      <FinalCta id="start" tone="dark" copy={{ title: c.ctaTitle, text: c.ctaText, cta: fill(tiers.compare.start, { name: pkg.name }) }} action={{ to: start }} cta="package-quote" more={<TalkFirst />} />
+      {available && <StickyCta label={pkg.name} action={fill(tiers.compare.start, { name: pkg.name })} to={start} cta="package-quote" after="hero" hideOn={STICKY_HIDE_ON} />}
     </div>
   )
 }

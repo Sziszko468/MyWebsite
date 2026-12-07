@@ -19,7 +19,9 @@ const count: Check = (value) => typeof value === 'number' && Number.isInteger(va
 const yesNo: Check = (value) => typeof value === 'boolean'
 
 /** The calls to action the website marks (`data-cta`): a closed list, so a click can name only one of these. */
-export const CTA_IDS = ['header-start', 'hero-projects', 'hero-contact', 'shop-services', 'service-quote', 'package-quote', 'full-experience-start', 'project-contact', 'project-demo', 'final-contact', 'consultation-book'] as const
+export const CTA_IDS = ['header-start', 'hero-projects', 'hero-contact', 'shop-services', 'service-quote', 'package-quote', 'full-experience-start', 'project-contact', 'project-demo', 'final-contact', 'consultation-book',
+  // PROMPT 40: the starting points, the closing bands and the links between projects, services and packages.
+  'solution-primary', 'solution-alternative', 'next-quote', 'next-full-experience', 'next-consultation', 'next-contact', 'starting-point', 'package-link', 'project-service', 'lab-experiences', 'build-service'] as const
 export const CONTACT_CHANNELS = ['email', 'phone', 'github', 'linkedin', 'website', 'other'] as const
 export const FORMS = ['quote', 'full-experience', 'contact', 'booking'] as const
 const FLOWS = ['builder', 'full-experience'] as const

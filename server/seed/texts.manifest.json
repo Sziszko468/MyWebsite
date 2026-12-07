@@ -12,6 +12,72 @@
    }
   },
   {
+   "key": "dict.cta.projectShows",
+   "group": "Website: cta.projectShows",
+   "label": "cta › projectShows",
+   "placeholders": [],
+   "default": {
+    "hu": "Ez a projekt ilyen munkát mutat:",
+    "en": "This project shows work like:",
+    "nl": "Dit project laat werk zien zoals:"
+   }
+  },
+  {
+   "key": "dict.cta.similarTitle",
+   "group": "Website: cta.similarTitle",
+   "label": "cta › similarTitle",
+   "placeholders": [],
+   "default": {
+    "hu": "Hasonló projekted van?",
+    "en": "Have a project like these?",
+    "nl": "Heb je een project zoals deze?"
+   }
+  },
+  {
+   "key": "dict.cta.similarText",
+   "group": "Website: cta.similarText",
+   "label": "cta › similarText",
+   "placeholders": [],
+   "default": {
+    "hu": "Nézd meg, melyik szolgáltatás vagy kiindulópont illik hozzá, vagy írj nekem egyből.",
+    "en": "See which service or starting point fits it, or tell me about it straight away.",
+    "nl": "Bekijk welke dienst of welk startpunt erbij past, of vertel me er meteen over."
+   }
+  },
+  {
+   "key": "dict.cta.similarServices",
+   "group": "Website: cta.similarServices",
+   "label": "cta › similarServices",
+   "placeholders": [],
+   "default": {
+    "hu": "A szolgáltatások",
+    "en": "See the services",
+    "nl": "Bekijk de diensten"
+   }
+  },
+  {
+   "key": "dict.cta.similarTalk",
+   "group": "Website: cta.similarTalk",
+   "label": "cta › similarTalk",
+   "placeholders": [],
+   "default": {
+    "hu": "Vagy írj nekem",
+    "en": "Or just get in touch",
+    "nl": "Of neem gewoon contact op"
+   }
+  },
+  {
+   "key": "dict.cta.labNext",
+   "group": "Website: cta.labNext",
+   "label": "cta › labNext",
+   "placeholders": [],
+   "default": {
+    "hu": "Egyedi digitális élményeket is készítek",
+    "en": "I also build custom digital experiences",
+    "nl": "Ik bouw ook digitale ervaringen op maat"
+   }
+  },
+  {
    "key": "dict.hero.titleLine1",
    "group": "Website: hero.titleLine1",
    "label": "hero › titleLine1",
@@ -275,6 +341,17 @@
     "hu": "Amit építek",
     "en": "What I build",
     "nl": "Wat ik bouw"
+   }
+  },
+  {
+   "key": "dict.home.build.open",
+   "group": "Website: home.build",
+   "label": "home › build › open",
+   "placeholders": [],
+   "default": {
+    "hu": "A szolgáltatás oldala",
+    "en": "See the service",
+    "nl": "Bekijk de dienst"
    }
   },
   {
@@ -8336,6 +8413,879 @@
     "hu": "Írd le a projektet",
     "en": "Describe your project",
     "nl": "Beschrijf je project"
+   }
+  },
+  {
+   "key": "shop.solutions.eyebrow",
+   "group": "Shop: solutions",
+   "label": "solutions › eyebrow",
+   "placeholders": [],
+   "default": {
+    "hu": "Kiindulópont",
+    "en": "Starting point",
+    "nl": "Startpunt"
+   }
+  },
+  {
+   "key": "shop.solutions.band.title",
+   "group": "Shop: solutions",
+   "label": "solutions › band › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Honnan indulsz?",
+    "en": "Where are you starting from?",
+    "nl": "Waar begin je?"
+   }
+  },
+  {
+   "key": "shop.solutions.band.intro",
+   "group": "Shop: solutions",
+   "label": "solutions › band › intro",
+   "placeholders": [],
+   "default": {
+    "hu": "Öt gyakori helyzet. Mindegyikhez tartozik egy oldal, amely elmondja, mit kapsz, mit nézhetsz meg előtte, és hogyan indulunk.",
+    "en": "Five common situations. Each has a page that says what you get, what you can look at first and how we start.",
+    "nl": "Vijf veelvoorkomende situaties. Elk heeft een pagina die zegt wat je krijgt, wat je eerst kunt bekijken en hoe we beginnen."
+   }
+  },
+  {
+   "key": "shop.solutions.band.open",
+   "group": "Shop: solutions",
+   "label": "solutions › band › open",
+   "placeholders": [],
+   "default": {
+    "hu": "Megnézem",
+    "en": "Take a look",
+    "nl": "Bekijken"
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.webDevelopment.title",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › webDevelopment › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Weboldalra van szükségem",
+    "en": "I need a website",
+    "nl": "Ik heb een website nodig"
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.webDevelopment.text",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › webDevelopment › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Saját megjelenés és világos szerkezet, minden képernyőn.",
+    "en": "A look of its own and a clear structure, on every screen.",
+    "nl": "Een eigen uitstraling en een heldere structuur, op elk scherm."
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.digitalExperiences.title",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › digitalExperiences › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Valami látványos és interaktív",
+    "en": "Something visual and interactive",
+    "nl": "Iets visueels en interactiefs"
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.digitalExperiences.text",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › digitalExperiences › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Mozgás, animáció és 3D, ahol a mondanivalót szolgálja.",
+    "en": "Motion, animation and 3D where they carry the message.",
+    "nl": "Beweging, animatie en 3D waar ze de boodschap dragen."
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.businessPlatforms.title",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › businessPlatforms › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Üzleti rendszer vagy webáruház",
+    "en": "A business platform or an online shop",
+    "nl": "Een bedrijfsplatform of een webshop"
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.businessPlatforms.text",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › businessPlatforms › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Webalkalmazás, belső eszköz, ügyfélportál, és az eszközeid összekötése.",
+    "en": "A web application, an internal tool, a customer portal, and connecting your tools.",
+    "nl": "Een webapplicatie, een interne tool, een klantenportaal en het koppelen van je tools."
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.fullExperience.title",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › fullExperience › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Egy teljesen egyedi termék",
+    "en": "A fully custom product",
+    "nl": "Een volledig eigen product"
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.fullExperience.text",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › fullExperience › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Az ötletedtől a kész digitális termékig.",
+    "en": "From your idea to a finished digital product.",
+    "nl": "Van je idee tot een af digitaal product."
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.maintenance.title",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › maintenance › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Már van weboldalam",
+    "en": "I already have a website",
+    "nl": "Ik heb al een website"
+   }
+  },
+  {
+   "key": "shop.solutions.band.items.maintenance.text",
+   "group": "Shop: solutions",
+   "label": "solutions › band › items › maintenance › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Gondozás, kisebb módosítások és továbbfejlesztés.",
+    "en": "Looking after it, small changes and further development.",
+    "nl": "Onderhoud, kleine aanpassingen en verdere ontwikkeling."
+   }
+  },
+  {
+   "key": "shop.solutions.sections.fit",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › fit",
+   "placeholders": [],
+   "default": {
+    "hu": "Kinek szól",
+    "en": "Who it is for",
+    "nl": "Voor wie het is"
+   }
+  },
+  {
+   "key": "shop.solutions.sections.get",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › get",
+   "placeholders": [],
+   "default": {
+    "hu": "Mit kapsz",
+    "en": "What you get",
+    "nl": "Wat je krijgt"
+   }
+  },
+  {
+   "key": "shop.solutions.sections.getIntro",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › getIntro",
+   "placeholders": [],
+   "default": {
+    "hu": "Ugyanez szerepel a szolgáltatások és a csomagok saját oldalán is; a pontos terjedelmet az ajánlat rögzíti.",
+    "en": "The same is listed on the pages of the services and the packages; the quote sets the exact scope.",
+    "nl": "Hetzelfde staat op de pagina’s van de diensten en de pakketten; de offerte legt de precieze omvang vast."
+   }
+  },
+  {
+   "key": "shop.solutions.sections.how",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › how",
+   "placeholders": [],
+   "default": {
+    "hu": "Hogyan haladunk",
+    "en": "How it works",
+    "nl": "Hoe het werkt"
+   }
+  },
+  {
+   "key": "shop.solutions.sections.howIntro",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › howIntro",
+   "placeholders": [],
+   "default": {
+    "hu": "Minden projekt ugyanígy halad, a mérettől függetlenül.",
+    "en": "Every project runs this way, whatever its size.",
+    "nl": "Elk project loopt zo, hoe groot het ook is."
+   }
+  },
+  {
+   "key": "shop.solutions.sections.work",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › work",
+   "placeholders": [],
+   "default": {
+    "hu": "Amit megnézhetsz",
+    "en": "Work to look at",
+    "nl": "Werk om te bekijken"
+   }
+  },
+  {
+   "key": "shop.solutions.sections.packages",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › packages",
+   "placeholders": [],
+   "default": {
+    "hu": "Csomagok, amelyek illenek hozzá",
+    "en": "Packages that suit it",
+    "nl": "Pakketten die erbij passen"
+   }
+  },
+  {
+   "key": "shop.solutions.sections.packagesIntro",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › packagesIntro",
+   "placeholders": [],
+   "default": {
+    "hu": "Egy csomag kiindulópont: megmutatja, mi tartozik bele, a pontos terjedelem az ajánlatban lesz.",
+    "en": "A package is a starting point: it shows what is included, and the quote sets the exact scope.",
+    "nl": "Een pakket is een startpunt: het laat zien wat erbij hoort, de offerte legt de precieze omvang vast."
+   }
+  },
+  {
+   "key": "shop.solutions.sections.trust",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › trust",
+   "placeholders": [],
+   "default": {
+    "hu": "Amit előre tudni érdemes",
+    "en": "Good to know up front",
+    "nl": "Goed om vooraf te weten"
+   }
+  },
+  {
+   "key": "shop.solutions.sections.faq",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › faq",
+   "placeholders": [],
+   "default": {
+    "hu": "Kérdések",
+    "en": "Questions",
+    "nl": "Vragen"
+   }
+  },
+  {
+   "key": "shop.solutions.sections.faqIntro",
+   "group": "Shop: solutions",
+   "label": "solutions › sections › faqIntro",
+   "placeholders": [],
+   "default": {
+    "hu": "Rövid válaszok a leggyakoribb kérdésekre.",
+    "en": "Short answers to the questions people ask most.",
+    "nl": "Korte antwoorden op de vragen die het vaakst gesteld worden."
+   }
+  },
+  {
+   "key": "shop.solutions.labels.fromService",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › fromService",
+   "placeholders": [
+    "{name}"
+   ],
+   "default": {
+    "hu": "{name}",
+    "en": "From {name}",
+    "nl": "Uit {name}"
+   }
+  },
+  {
+   "key": "shop.solutions.labels.fromPackage",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › fromPackage",
+   "placeholders": [
+    "{name}"
+   ],
+   "default": {
+    "hu": "A {name} csomagban",
+    "en": "In the {name} package",
+    "nl": "In het pakket {name}"
+   }
+  },
+  {
+   "key": "shop.solutions.labels.openService",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › openService",
+   "placeholders": [],
+   "default": {
+    "hu": "A szolgáltatás oldala",
+    "en": "Open the service",
+    "nl": "Naar de dienst"
+   }
+  },
+  {
+   "key": "shop.solutions.labels.openPackage",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › openPackage",
+   "placeholders": [],
+   "default": {
+    "hu": "A csomag oldala",
+    "en": "Open the package",
+    "nl": "Naar het pakket"
+   }
+  },
+  {
+   "key": "shop.solutions.labels.suitsTitle",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › suitsTitle",
+   "placeholders": [],
+   "default": {
+    "hu": "Kapcsolódó szolgáltatások",
+    "en": "Related services",
+    "nl": "Verwante diensten"
+   }
+  },
+  {
+   "key": "shop.solutions.labels.labTag",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › labTag",
+   "placeholders": [],
+   "default": {
+    "hu": "A Labban, ezen az oldalon",
+    "en": "In the Lab, on this site",
+    "nl": "In het Lab, op deze site"
+   }
+  },
+  {
+   "key": "shop.solutions.labels.openLab",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › openLab",
+   "placeholders": [],
+   "default": {
+    "hu": "Kipróbálom",
+    "en": "Try it",
+    "nl": "Proberen"
+   }
+  },
+  {
+   "key": "shop.solutions.labels.notFitTitle",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › notFitTitle",
+   "placeholders": [],
+   "default": {
+    "hu": "Nem egészen ez?",
+    "en": "Not quite this?",
+    "nl": "Niet helemaal dit?"
+   }
+  },
+  {
+   "key": "shop.solutions.labels.notFitLink",
+   "group": "Shop: solutions",
+   "label": "solutions › labels › notFitLink",
+   "placeholders": [],
+   "default": {
+    "hu": "Ide érdemes inkább menni",
+    "en": "Go here instead",
+    "nl": "Ga liever hierheen"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.title",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Egyedi digitális élmények",
+    "en": "Custom digital experiences",
+    "nl": "Digitale ervaringen op maat"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.lead",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › lead",
+   "placeholders": [],
+   "default": {
+    "hu": "Weboldalak és felületek, ahol a mozgás, az animáció és a 3D a mondanivalót szolgálja, és amelyek a telefonra és a kevesebb mozgást kérő látogatóra is gondolnak.",
+    "en": "Websites and interfaces where motion, animation and 3D carry the message, built with phones and visitors who prefer less motion in mind.",
+    "nl": "Websites en interfaces waar beweging, animatie en 3D de boodschap dragen, gebouwd met telefoons en bezoekers die minder beweging willen in gedachten."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.fit.0",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › fit #0",
+   "placeholders": [],
+   "default": {
+    "hu": "Egy termék vagy ötlet bemutatása, amely többet kíván egy hagyományos oldalnál.",
+    "en": "Presenting a product or an idea that needs more than an ordinary page.",
+    "nl": "Een product of idee tonen dat meer vraagt dan een gewone pagina."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.fit.1",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › fit #1",
+   "placeholders": [],
+   "default": {
+    "hu": "Egy kampányhoz vagy bemutatkozáshoz saját vizuális nyelv kell.",
+    "en": "A campaign or an introduction needs a visual language of its own.",
+    "nl": "Een campagne of een introductie vraagt om een eigen beeldtaal."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.fit.2",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › fit #2",
+   "placeholders": [],
+   "default": {
+    "hu": "Már megvan a terv, és valaki kell, aki pontosan megépíti, a mozgással együtt.",
+    "en": "You already have a design and need someone to build it exactly, motion included.",
+    "nl": "Je hebt al een ontwerp en zoekt iemand die het precies bouwt, beweging inbegrepen."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.notFit",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › notFit",
+   "placeholders": [],
+   "default": {
+    "hu": "Ha elsősorban egy áttekinthető céges oldalra van szükséged, a weboldalfejlesztés a jobb kiindulópont.",
+    "en": "If what you need most is a clear business site, Website Development is the better place to start.",
+    "nl": "Heb je vooral een overzichtelijke bedrijfssite nodig, dan is Website-ontwikkeling een beter startpunt."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.workIntro",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › workIntro",
+   "placeholders": [],
+   "default": {
+    "hu": "A Lab élményei ezen az oldalon futnak: nyisd meg őket, és próbáld ki, mit jelent ez a gyakorlatban.",
+    "en": "The Lab’s experiences run on this site: open them and try what this means in practice.",
+    "nl": "De ervaringen in het Lab draaien op deze site: open ze en probeer zelf wat dit in de praktijk betekent."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.alternative",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › alternative",
+   "placeholders": [],
+   "default": {
+    "hu": "Már van tervem",
+    "en": "I already have a design",
+    "nl": "Ik heb al een ontwerp"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.final.title",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › final › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Mesélj az ötletedről",
+    "en": "Tell me about your idea",
+    "nl": "Vertel me over je idee"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.digitalExperiences.final.text",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › digitalExperiences › final › text",
+   "placeholders": [],
+   "default": {
+    "hu": "A FULL EXPERIENCE űrlap néhány kérdésen vezet végig, és a válaszaid alapján egyedi ajánlatot kapsz.",
+    "en": "The FULL EXPERIENCE form takes you through a few questions, and you get a custom quote based on your answers.",
+    "nl": "Het FULL EXPERIENCE-formulier leidt je door een paar vragen, en op basis van je antwoorden krijg je een offerte op maat."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.title",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Webáruházak és üzleti platformok",
+    "en": "E-commerce and business platforms",
+    "nl": "Webshops en platforms voor bedrijven"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.lead",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › lead",
+   "placeholders": [],
+   "default": {
+    "hu": "Böngészőben használt szoftver a te folyamatod köré: foglalás, rendelés, ügyfélportál, belső eszköz vagy webáruház, összekötve azokkal az eszközökkel, amelyeket már használsz.",
+    "en": "Software people use in their browser, built around your process: bookings, orders, a customer portal, an internal tool or an online shop, connected to the tools you already use.",
+    "nl": "Software in de browser, gebouwd rond jouw werkwijze: boekingen, bestellingen, een klantenportaal, een interne tool of een webshop, gekoppeld aan de tools die je al gebruikt."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.fit.0",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › fit #0",
+   "placeholders": [],
+   "default": {
+    "hu": "Egy folyamat ma táblázatokban és e-mailekben él, és egy helyre kellene kerülnie.",
+    "en": "A process lives in spreadsheets and emails today and needs one place.",
+    "nl": "Een proces leeft nu in spreadsheets en e-mails en heeft één plek nodig."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.fit.1",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › fit #1",
+   "placeholders": [],
+   "default": {
+    "hu": "Az ügyfeleidnek bejelentkezve kellene látniuk a saját adataikat.",
+    "en": "Your customers should be able to sign in and see their own information.",
+    "nl": "Je klanten zouden moeten kunnen inloggen en hun eigen gegevens zien."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.fit.2",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › fit #2",
+   "placeholders": [],
+   "default": {
+    "hu": "Online szeretnél értékesíteni, a munkamódszeredhez illő webáruházzal.",
+    "en": "You want to sell online with a shop that fits the way you work.",
+    "nl": "Je wilt online verkopen met een webshop die past bij hoe jij werkt."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.notFit",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › notFit",
+   "placeholders": [],
+   "default": {
+    "hu": "Ha egy meglévő weboldalt kell gondozni vagy bővíteni, a karbantartás oldala a jó kiindulópont.",
+    "en": "If an existing website needs looking after or extending, the maintenance page is the place to start.",
+    "nl": "Moet een bestaande website onderhouden of uitgebreid worden, dan is de pagina over onderhoud het startpunt."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.workIntro",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › workIntro",
+   "placeholders": [],
+   "default": {
+    "hu": "A portfólió ezen projektjei mutatnak ilyen munkát; mindegyiknél ott áll, mit érdemes megnézni.",
+    "en": "These portfolio projects show this kind of work; each says what to look at.",
+    "nl": "Deze projecten uit het portfolio laten dit soort werk zien; bij elk staat waar je op kunt letten."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.shopNote",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › shopNote",
+   "placeholders": [],
+   "default": {
+    "hu": "Webáruház még nem szerepel a portfólióban. Egy webáruház egyedi projekt, ezért a FULL EXPERIENCE űrlappal indul, és az online fizetést az ajánlat előtt egyeztetjük.",
+    "en": "No online shop is in the portfolio yet. A shop is a custom project, so it starts with the FULL EXPERIENCE form, and online payments are settled before the quote.",
+    "nl": "Er staat nog geen webshop in het portfolio. Een webshop is een project op maat, dus hij begint met het FULL EXPERIENCE-formulier, en online betalen stemmen we af vóór de offerte."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.alternative",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › alternative",
+   "placeholders": [],
+   "default": {
+    "hu": "Webáruház vagy egyedi rendszer",
+    "en": "An online shop or a custom system",
+    "nl": "Een webshop of een systeem op maat"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.final.title",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › final › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Írd le a folyamatodat",
+    "en": "Describe your process",
+    "nl": "Beschrijf je werkwijze"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.businessPlatforms.final.text",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › businessPlatforms › final › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Az ajánlatkérő a webalkalmazással és a Build csomaggal indul; bármelyiket megváltoztathatod.",
+    "en": "The request builder starts with a web application and the Build package; you can change either.",
+    "nl": "De aanvraag begint met een webapplicatie en het pakket Build; je kunt beide wijzigen."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.maintenance.title",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › maintenance › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Karbantartás és folyamatos támogatás",
+    "en": "Maintenance and ongoing support",
+    "nl": "Onderhoud en doorlopende ondersteuning"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.maintenance.lead",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › maintenance › lead",
+   "placeholders": [],
+   "default": {
+    "hu": "Egy meglévő weboldal vagy alkalmazás gondozása: frissítések, kisebb módosítások, és ha kell, továbbfejlesztés lépésről lépésre.",
+    "en": "Looking after an existing website or application: updates, small changes and, when needed, further development step by step.",
+    "nl": "Zorg voor een bestaande website of applicatie: updates, kleine aanpassingen en, als het nodig is, verdere ontwikkeling stap voor stap."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.maintenance.fit.0",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › maintenance › fit #0",
+   "placeholders": [],
+   "default": {
+    "hu": "Van egy működő oldalad, és szeretnéd, ha valaki rendszeresen ránézne.",
+    "en": "You have a working site and want someone to look after it regularly.",
+    "nl": "Je hebt een werkende site en wilt dat iemand er regelmatig naar kijkt."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.maintenance.fit.1",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › maintenance › fit #1",
+   "placeholders": [],
+   "default": {
+    "hu": "Apró módosítások kellenek, amelyek miatt nem éri meg új projektet indítani.",
+    "en": "You need small changes that are not worth starting a new project for.",
+    "nl": "Je hebt kleine aanpassingen nodig die geen nieuw project waard zijn."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.maintenance.fit.2",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › maintenance › fit #2",
+   "placeholders": [],
+   "default": {
+    "hu": "Egy meglévő oldalt szeretnél új részekkel továbbfejleszteni.",
+    "en": "You want to develop an existing site further with new parts.",
+    "nl": "Je wilt een bestaande site verder ontwikkelen met nieuwe onderdelen."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.maintenance.notFit",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › maintenance › notFit",
+   "placeholders": [],
+   "default": {
+    "hu": "Ha teljesen új oldalra van szükséged, a weboldalfejlesztés a jobb kiindulópont.",
+    "en": "If you need an entirely new site, Website Development is the better place to start.",
+    "nl": "Heb je een volledig nieuwe site nodig, dan is Website-ontwikkeling een beter startpunt."
+   }
+  },
+  {
+   "key": "shop.solutions.pages.maintenance.final.title",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › maintenance › final › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Mondd el, mi van most",
+    "en": "Tell me what you have now",
+    "nl": "Vertel wat je nu hebt"
+   }
+  },
+  {
+   "key": "shop.solutions.pages.maintenance.final.text",
+   "group": "Shop: solutions",
+   "label": "solutions › pages › maintenance › final › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Az ajánlatkérő a meglévő oldal továbbfejlesztésével és a Care csomaggal indul; bármelyiket megváltoztathatod.",
+    "en": "The request builder starts with developing an existing site and the Care package; you can change either.",
+    "nl": "De aanvraag begint met het verder ontwikkelen van een bestaande site en het pakket Care; je kunt beide wijzigen."
+   }
+  },
+  {
+   "key": "shop.solutions.next.title",
+   "group": "Shop: solutions",
+   "label": "solutions › next › title",
+   "placeholders": [],
+   "default": {
+    "hu": "A következő lépés",
+    "en": "The next step",
+    "nl": "De volgende stap"
+   }
+  },
+  {
+   "key": "shop.solutions.next.builder",
+   "group": "Shop: solutions",
+   "label": "solutions › next › builder",
+   "placeholders": [],
+   "default": {
+    "hu": "Ajánlatkérés összeállítása",
+    "en": "Build a quote request",
+    "nl": "Stel een offerteaanvraag samen"
+   }
+  },
+  {
+   "key": "shop.solutions.next.fullExperience",
+   "group": "Shop: solutions",
+   "label": "solutions › next › fullExperience",
+   "placeholders": [],
+   "default": {
+    "hu": "A projektem leírása",
+    "en": "Describe my project",
+    "nl": "Mijn project beschrijven"
+   }
+  },
+  {
+   "key": "shop.solutions.next.talkLead",
+   "group": "Shop: solutions",
+   "label": "solutions › next › talkLead",
+   "placeholders": [],
+   "default": {
+    "hu": "Inkább előbb beszélnél?",
+    "en": "Rather talk first?",
+    "nl": "Liever eerst praten?"
+   }
+  },
+  {
+   "key": "shop.solutions.next.consultation",
+   "group": "Shop: solutions",
+   "label": "solutions › next › consultation",
+   "placeholders": [],
+   "default": {
+    "hu": "Konzultáció foglalása",
+    "en": "Book a consultation",
+    "nl": "Plan een gesprek"
+   }
+  },
+  {
+   "key": "shop.solutions.next.contact",
+   "group": "Shop: solutions",
+   "label": "solutions › next › contact",
+   "placeholders": [],
+   "default": {
+    "hu": "Kérdésem van",
+    "en": "I have a question",
+    "nl": "Ik heb een vraag"
+   }
+  },
+  {
+   "key": "shop.solutions.sticky.builder",
+   "group": "Shop: solutions",
+   "label": "solutions › sticky › builder",
+   "placeholders": [],
+   "default": {
+    "hu": "Ajánlatkérés",
+    "en": "Request a quote",
+    "nl": "Offerte aanvragen"
+   }
+  },
+  {
+   "key": "shop.solutions.sticky.fullExperience",
+   "group": "Shop: solutions",
+   "label": "solutions › sticky › fullExperience",
+   "placeholders": [],
+   "default": {
+    "hu": "Projekt leírása",
+    "en": "Describe it",
+    "nl": "Beschrijven"
+   }
+  },
+  {
+   "key": "shop.solutions.trust.quoteOnly.title",
+   "group": "Shop: solutions",
+   "label": "solutions › trust › quoteOnly › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Ár csak ajánlatban",
+    "en": "Prices come in a quote",
+    "nl": "Prijzen staan in een offerte"
+   }
+  },
+  {
+   "key": "shop.solutions.trust.quoteOnly.text",
+   "group": "Shop: solutions",
+   "label": "solutions › trust › quoteOnly › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Itt nincs árlista: a pontos összeget a projektedre írt ajánlat tartalmazza.",
+    "en": "There is no price list here: the exact amount is in a quote written for your project.",
+    "nl": "Hier staat geen prijslijst: het precieze bedrag staat in een offerte voor jouw project."
+   }
+  },
+  {
+   "key": "shop.solutions.trust.notOrder.title",
+   "group": "Shop: solutions",
+   "label": "solutions › trust › notOrder › title",
+   "placeholders": [],
+   "default": {
+    "hu": "A kérés nem megrendelés",
+    "en": "Asking is not ordering",
+    "nl": "Vragen is geen bestellen"
+   }
+  },
+  {
+   "key": "shop.solutions.trust.notOrder.text",
+   "group": "Shop: solutions",
+   "label": "solutions › trust › notOrder › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Az ajánlatkérés elküldésével semmit sem vásárolsz meg.",
+    "en": "Sending a request does not buy anything.",
+    "nl": "Met het versturen van een aanvraag koop je niets."
+   }
+  },
+  {
+   "key": "shop.solutions.trust.decide.title",
+   "group": "Shop: solutions",
+   "label": "solutions › trust › decide › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Te döntesz az ajánlatról",
+    "en": "You decide on the quote",
+    "nl": "Jij beslist over de offerte"
+   }
+  },
+  {
+   "key": "shop.solutions.trust.decide.text",
+   "group": "Shop: solutions",
+   "label": "solutions › trust › decide › text",
+   "placeholders": [],
+   "default": {
+    "hu": "Az ajánlatot egy saját linken olvashatod el, és ott elfogadhatod, elutasíthatod, vagy módosítást kérhetsz.",
+    "en": "You read the quote on a link of your own, where you can accept it, decline it or ask for changes.",
+    "nl": "Je leest de offerte via een eigen link, waar je hem kunt accepteren, afwijzen of om aanpassingen kunt vragen."
+   }
+  },
+  {
+   "key": "shop.solutions.trust.realWork.title",
+   "group": "Shop: solutions",
+   "label": "solutions › trust › realWork › title",
+   "placeholders": [],
+   "default": {
+    "hu": "Valódi munkák, jelölve",
+    "en": "Real work, labelled",
+    "nl": "Echt werk, met uitleg"
+   }
+  },
+  {
+   "key": "shop.solutions.trust.realWork.text",
+   "group": "Shop: solutions",
+   "label": "solutions › trust › realWork › text",
+   "placeholders": [],
+   "default": {
+    "hu": "A portfólió valódi projekteket mutat; ahol kipróbálható bemutató van, az kitalált mintaadatokkal fut, és ezt ki is írja.",
+    "en": "The portfolio shows real projects; where there is a demo to try, it runs on invented sample data and says so.",
+    "nl": "Het portfolio toont echte projecten; waar een demo te proberen is, draait die op verzonnen voorbeeldgegevens en dat staat er ook bij."
    }
   }
  ]

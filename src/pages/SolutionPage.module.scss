@@ -1,0 +1,131 @@
+@use '../styles/mixins' as m;
+
+/*
+ * What a starting point's page adds to the bands it shares with a service's page (ServiceDetailPage.module.scss): the note under the hero's
+ * buttons, the "Not quite this?" box, the source of each group of deliverables, the honest note where the portfolio shows nothing, and the
+ * Lab's experiences as cards. One column on a phone; every link at least 24 px high.
+ */
+
+.note {
+  max-width: 36rem;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
+}
+
+.aside {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.asideText {
+  color: var(--color-text-secondary);
+  line-height: var(--lh-relaxed);
+}
+
+.asideLink,
+.sourceLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  color: inherit;
+  font-weight: var(--fw-bold);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.source {
+  margin-top: var(--space-7);
+
+  > ul {
+    margin-top: var(--space-4);
+  }
+}
+
+.honest {
+  max-width: 48rem;
+  margin-top: var(--space-6);
+  padding-left: var(--space-4);
+  border-left: 3px solid var(--color-accent);
+  color: var(--color-text-secondary);
+  line-height: var(--lh-relaxed);
+}
+
+.related {
+  margin-top: var(--space-8);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-wider);
+  text-transform: uppercase;
+}
+
+.labCard {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  height: 100%;
+  min-width: 0;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  transition:
+    border-color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+
+  &:has(a:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @include m.hover {
+    border-color: var(--color-border-strong);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.labTag {
+  color: var(--color-accent-text);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--ls-wider);
+  text-transform: uppercase;
+}
+
+.labName {
+  font-size: var(--fs-lg);
+  font-stretch: var(--fstretch-expanded);
+  letter-spacing: -0.02em;
+}
+
+.labLink {
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.labText {
+  color: var(--color-text-secondary);
+  line-height: var(--lh-relaxed);
+}
+
+.labCue {
+  color: var(--color-accent-text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}

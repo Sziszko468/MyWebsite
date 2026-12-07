@@ -35,6 +35,31 @@ export const shopMeta = {
       'Een paar korte vragen over je project en je kunt een voorstel op maat aanvragen.',
     ),
   },
+  /** The starting points that have a page of their own (PROMPT 40, content/solutions.ts). */
+  digitalExperiences: {
+    title: tri('Egyedi digitális élmények: mozgás, animáció és 3D', 'Custom digital experiences: motion, animation and 3D', 'Digitale ervaringen op maat: beweging, animatie en 3D'),
+    description: tri(
+      'Interaktív weboldalak és felületek, ahol a mozgás és a 3D a mondanivalót szolgálja. Mit kapsz, hogyan haladunk, és a Lab élményei, amelyeket kipróbálhatsz.',
+      'Interactive websites and interfaces where motion and 3D carry the message. What you get, how it works, and the Lab experiences you can try.',
+      'Interactieve websites en interfaces waar beweging en 3D de boodschap dragen. Wat je krijgt, hoe het werkt, en de ervaringen in het Lab die je kunt proberen.',
+    ),
+  },
+  businessPlatforms: {
+    title: tri('Webáruházak és üzleti platformok: webalkalmazások, portálok', 'E-commerce and business platforms: web apps and portals', 'Webshops en platforms voor bedrijven: webapps en portalen'),
+    description: tri(
+      'Foglalás, rendelés, ügyfélportál, belső eszköz vagy webáruház a te folyamatod köré. Mit kapsz, mely projektek mutatnak ilyen munkát, és hogyan indulunk.',
+      'Bookings, orders, a customer portal, an internal tool or an online shop, built around your process. What you get, which projects show this work, and how to start.',
+      'Boekingen, bestellingen, een klantenportaal, een interne tool of een webshop, gebouwd rond jouw werkwijze. Wat je krijgt, welke projecten dit werk laten zien en hoe je begint.',
+    ),
+  },
+  maintenance: {
+    title: tri('Weboldal-karbantartás és folyamatos támogatás', 'Website maintenance and ongoing support', 'Website-onderhoud en doorlopende ondersteuning'),
+    description: tri(
+      'Egy meglévő weboldal vagy alkalmazás gondozása: frissítések, kisebb módosítások és továbbfejlesztés. A Care csomag, a menete, és hogyan indulunk.',
+      'Looking after an existing website or application: updates, small changes and further development. The Care package, how it works and how to start.',
+      'Zorg voor een bestaande website of applicatie: updates, kleine aanpassingen en verdere ontwikkeling. Het pakket Care, hoe het werkt en hoe je begint.',
+    ),
+  },
   cart: {
     title: tri('Kosár', 'Cart', 'Winkelmand'),
     description: tri(

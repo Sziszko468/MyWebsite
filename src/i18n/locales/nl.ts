@@ -25,6 +25,13 @@ export const nl: Dictionary = {
   },
   cta: {
     startProject: 'Start een project',
+    // PROMPT 40: a project page's "this kind of work" strip, the Work page's closing band and the Lab's way to the matching starting point.
+    projectShows: 'Dit project laat werk zien zoals:',
+    similarTitle: 'Heb je een project zoals deze?',
+    similarText: 'Bekijk welke dienst of welk startpunt erbij past, of vertel me er meteen over.',
+    similarServices: 'Bekijk de diensten',
+    similarTalk: 'Of neem gewoon contact op',
+    labNext: 'Ik bouw ook digitale ervaringen op maat',
   },
   intro: {
     titleLine1: 'Welkom in',
@@ -139,6 +146,8 @@ export const nl: Dictionary = {
     },
     build: {
       title: 'Wat ik bouw',
+      // PROMPT 40: a block whose service has a page links to it.
+      open: 'Bekijk de dienst',
       items: {
         websites: {
           title: 'Websites',

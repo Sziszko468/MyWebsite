@@ -122,6 +122,15 @@ AUDIT_PLAYWRIGHT=/path/to/playwright node tools/e2e/growth-journey.cjs --base=ht
 
 The whole measurement path in a real Chrome against the **first-party build** served by a **fresh scratch backend** started with `ANALYTICS_COLLECTION=true` and `RATE_LIMITS=false` (everything comes from one address). 17 steps: nothing before consent; a campaign arrival, pages, a project button, a service, the Lab, a language switch, a quote request, a booking and a message, then exactly that in the administration; nothing private stored; declining and Global Privacy Control send nothing; with the collector aborted, failing or hanging the forms still work; withdrawal, a signed-in administrator, the privacy notice and 390/320 px phones. It changes the booking settings and creates records: **throw-away database only**.
 
+## Conversion journey (PROMPT 40)
+
+```bash
+MSYS_NO_PATHCONV=1 VITE_API_URL=/ VITE_ANALYTICS_ENDPOINT=first-party VITE_SITE_URL=https://example.test npm run build
+AUDIT_PLAYWRIGHT=/path/to/playwright node tools/e2e/conversion-journey.cjs --base=http://127.0.0.1:8788 --email=admin@example.test --password=<the test password> --db=<scratch>/app.sqlite [--out=<dir>]
+```
+
+The ways from a first page to a request in a real Chrome against the **first-party build** and a **fresh scratch backend** (`ANALYTICS_COLLECTION=true`, `RATE_LIMITS=false`). 13 steps: home block → service → package; the services page's five starting points → a starting point → the builder opens with the need and the package chosen → the request is sent; the other starting points' buttons; "Rather talk first?" → the consultation (booking opened through the administration); a project page's service strip; the Lab's and the Work page's way on; what the measurement stored (button names and pages, nothing typed, the suggested package not counted as a selection); the administration's *Landing pages* tab; the phone bar at 390 and 320 px; the keyboard and reduced motion; a visitor who declined sends nothing. It changes the booking settings and creates records: **throw-away database only**.
+
 ## Controlled AI automation journey (PROMPT 33)
 
 ```bash

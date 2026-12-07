@@ -25,6 +25,13 @@ export const hu = {
   },
   cta: {
     startProject: 'Indítsunk projektet',
+    // PROMPT 40: a project page's "this kind of work" strip, the Work page's closing band and the Lab's way to the matching starting point.
+    projectShows: 'Ez a projekt ilyen munkát mutat:',
+    similarTitle: 'Hasonló projekted van?',
+    similarText: 'Nézd meg, melyik szolgáltatás vagy kiindulópont illik hozzá, vagy írj nekem egyből.',
+    similarServices: 'A szolgáltatások',
+    similarTalk: 'Vagy írj nekem',
+    labNext: 'Egyedi digitális élményeket is készítek',
   },
   intro: {
     titleLine1: 'Üdvözlök',
@@ -139,6 +146,8 @@ export const hu = {
     },
     build: {
       title: 'Amit építek',
+      // PROMPT 40: a block whose service has a page links to it.
+      open: 'A szolgáltatás oldala',
       items: {
         websites: {
           title: 'Weboldalak',

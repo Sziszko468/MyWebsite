@@ -12,6 +12,8 @@ const PAGES = [
   '/', '/work', '/services', '/services/website', '/services/webapp', '/services/ui', '/services/integrations',
   '/services/packages/launch', '/services/packages/grow', '/services/packages/build', '/services/packages/care',
   '/services/full-experience', '/services/full-experience/start',
+  // PROMPT 40: the starting points that have a page of their own.
+  '/services/digital-experiences', '/services/business-platforms', '/services/maintenance',
   '/services/configure', '/services/cart', '/about', '/lab', '/contact',
   '/work/spendly', '/work/bookinghub', '/work/logistics-platform',
   '/privacy', '/control-room', '/lab/particle-universe', '/lab/liquid-matter', '/lab/type-in-motion', '/lab/infinite-space', '/lab/chromatic-distortion', '/lab/generative-objects',

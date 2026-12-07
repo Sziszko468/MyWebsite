@@ -5,7 +5,7 @@ import { startingLanguage } from './i18n/preference'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { lazyRoute } from './motion/loading'
-import { PAGES, demoSlugOfPage, labIdOfPage, packageIdOfPage, projectIdOfPage, serviceIdOfPage, type AiPageId, type ConsultationPageId, type CustomerPageId, type LegalPageId, type NavPageId, type PageDef, type PlaygroundPageId, type PortalPageId, type ShopPageId, type SystemPageId } from './routes/pages'
+import { PAGES, demoSlugOfPage, labIdOfPage, packageIdOfPage, projectIdOfPage, serviceIdOfPage, solutionIdOfPage, type AiPageId, type ConsultationPageId, type CustomerPageId, type LegalPageId, type NavPageId, type PageDef, type PlaygroundPageId, type PortalPageId, type ShopPageId, type SystemPageId } from './routes/pages'
 import { LanguageLayout } from './routes/LanguageLayout'
 import { IntroProvider } from './components/intro/IntroProvider'
 import { ThemeProvider } from './theme/ThemeProvider'
@@ -30,6 +30,7 @@ const WorkPage = lazyRoute(() => import('./pages/WorkPage').then((module) => ({ 
 const ServicesPage = lazyRoute(() => import('./pages/ServicesPage').then((module) => ({ default: module.ServicesPage })))
 const ServiceDetailPage = lazyRoute(() => import('./pages/ServiceDetailPage').then((module) => ({ default: module.ServiceDetailPage })))
 const PackagePage = lazyRoute(() => import('./pages/PackagePage').then((module) => ({ default: module.PackagePage })))
+const SolutionPage = lazyRoute(() => import('./pages/SolutionPage').then((module) => ({ default: module.SolutionPage })))
 const FullExperiencePage = lazyRoute(() => import('./pages/FullExperiencePage').then((module) => ({ default: module.FullExperiencePage })))
 const FullExperienceStartPage = lazyRoute(() => import('./pages/FullExperienceStartPage').then((module) => ({ default: module.FullExperienceStartPage })))
 const ConfiguratorPage = lazyRoute(() => import('./pages/ConfiguratorPage').then((module) => ({ default: module.ConfiguratorPage })))
@@ -110,6 +111,8 @@ function elementFor(page: PageDef): ReactElement | null {
   if (service) return <ServiceDetailPage serviceId={service} />
   const pack = packageIdOfPage(page.id)
   if (pack) return <PackagePage packageId={pack} />
+  const solution = solutionIdOfPage(page.id)
+  if (solution) return <SolutionPage solutionId={solution} />
   const experiment = labIdOfPage(page.id)
   if (experiment) return <LabExperimentPage id={experiment} />
   return PAGE_ELEMENTS[page.id as NavPageId | ShopPageId | LegalPageId | AiPageId | CustomerPageId | ConsultationPageId | PortalPageId | PlaygroundPageId | SystemPageId | 'designSystem']

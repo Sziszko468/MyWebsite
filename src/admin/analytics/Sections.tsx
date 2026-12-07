@@ -115,7 +115,7 @@ function DataTable({ table }: { table: Table }) {
     if ((column === 'source' || column === 'medium') && typeof value === 'string') return SYSTEM_WORDS.has(value) ? word(t.keys as Record<string, string>, value) : value
     if ((column === 'expectedOn' || column === 'dueOn') && typeof value === 'string') return formatDateOnly(value, language, 'UTC')
     if (typeof value === 'number') return formatCount(value, language)
-    return ['audience', 'status', 'kind', 'scope', 'stage', 'rule'].includes(column) ? word(t.keys as Record<string, string>, value) : value
+    return ['audience', 'status', 'kind', 'scope', 'stage', 'rule', 'entry', 'cta'].includes(column) ? word(t.keys as Record<string, string>, value) : value
   }
   const columnName = (column: string) => (t.columns as Record<string, string>)[column] ?? humanize(column)
   // A table that is empty by definition says why in its note; the focusable table region points at that note, so a keyboard or screen-reader user who lands on it hears the reason too.

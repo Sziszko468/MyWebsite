@@ -2,6 +2,7 @@ import { experimentPath, playableExperiments, type LabId } from '../content/lab'
 import { DEMO_SLUGS, demoPath } from '../demos/ids'
 import { projects } from '../content/projects'
 import type { PackageId } from '../content/packages'
+import { SOLUTION_IDS, solutionPath, type SolutionId } from '../content/solutions'
 import { PACKAGE_IDS, SERVICE_IDS, type ServiceId } from '../content/services/ids'
 import { LANGUAGES, type Language } from '../i18n/config'
 import { packagePath } from '../shop/packagePaths'
@@ -24,6 +25,8 @@ export type LabPageId = `lab-${LabId}`
 export type ServicePageId = `service-${ServiceId}`
 /** A package's own page: `package-launch`, `package-grow`... */
 export type PackagePageId = `package-${PackageId}`
+/** A starting point's own page (PROMPT 40): `solution-digital-experiences`, `solution-business-platforms`, `solution-maintenance`. */
+export type SolutionPageId = `solution-${SolutionId}`
 /** The shop's working pages and the flagship offer's two pages, under /services. */
 export type ShopPageId = 'configure' | 'cart' | 'full-experience' | 'full-experience-start'
 /** The privacy and cookie notice, linked from the footer. */
@@ -40,7 +43,7 @@ export type CustomerPageId = 'customer-quote' | 'customer-request'
 export type ConsultationPageId = 'consultation' | 'customer-booking'
 /** The client portal (PROMPT 25): one private page for every address below `/client-portal`. */
 export type PortalPageId = 'client-portal'
-export type PageId = PortalPageId | NavPageId | ProjectPageId | DemoPageId | LabPageId | ServicePageId | PackagePageId | ShopPageId | LegalPageId | AiPageId | CustomerPageId | ConsultationPageId | PlaygroundPageId | SystemPageId | 'designSystem'
+export type PageId = PortalPageId | NavPageId | ProjectPageId | DemoPageId | LabPageId | ServicePageId | PackagePageId | SolutionPageId | ShopPageId | LegalPageId | AiPageId | CustomerPageId | ConsultationPageId | PlaygroundPageId | SystemPageId | 'designSystem'
 
 export interface PageDef<Id extends PageId = PageId> {
   id: Id
@@ -123,9 +126,11 @@ export function labIdOfPage(id: PageId): LabId | null {
  * its configurator, the request builder and the cart. They are not in the navigation (the Services page leads to them) and
  * exist in every language. The builders and the cart are a visitor's working state, so they are not indexed.
  */
-export const SHOP_PAGES: readonly PageDef<ServicePageId | PackagePageId | ShopPageId>[] = [
+export const SHOP_PAGES: readonly PageDef<ServicePageId | PackagePageId | SolutionPageId | ShopPageId>[] = [
   ...SERVICE_IDS.map((id) => page<ServicePageId>(`service-${id}`, servicePath(id))),
   ...PACKAGE_IDS.map((id) => page<PackagePageId>(`package-${id}`, packagePath(id))),
+  // The starting points that have a page of their own: content, indexable, in every language (content/solutions.ts).
+  ...SOLUTION_IDS.map((id) => page<SolutionPageId>(`solution-${id}`, solutionPath(id))),
   page<ShopPageId>('full-experience', SHOP_PATHS.fullExperience),
   page<ShopPageId>('full-experience-start', SHOP_PATHS.fullExperienceStart, LANGUAGES, false),
   page<ShopPageId>('configure', SHOP_PATHS.configure, LANGUAGES, false),
@@ -135,6 +140,11 @@ export const SHOP_PAGES: readonly PageDef<ServicePageId | PackagePageId | ShopPa
 /** The package a page shows, or `null` when the page is not a package's. */
 export function packageIdOfPage(id: PageId): PackageId | null {
   return id.startsWith('package-') ? (id.slice('package-'.length) as PackageId) : null
+}
+
+/** The starting point a page shows, or `null` when the page is not one of theirs. */
+export function solutionIdOfPage(id: PageId): SolutionId | null {
+  return id.startsWith('solution-') ? (id.slice('solution-'.length) as SolutionId) : null
 }
 
 /** The service a page shows, or `null` when the page is not a service's. */

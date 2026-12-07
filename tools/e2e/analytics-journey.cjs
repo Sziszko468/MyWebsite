@@ -80,11 +80,11 @@ const valueOf = async (page, name) => (await card(page, name).locator('p').first
   const page = admin.page
   console.log('Analytics journey')
 
-  await step('the screen opens with its thirteen sections (four about visitors, PROMPT 39) and the server\'s own figures', async () => {
+  await step('the screen opens with its fourteen sections (four about visitors, PROMPT 39, and the landing pages, PROMPT 40) and the server\'s own figures', async () => {
     await open(page)
     expect((await page.getByRole('heading', { level: 1 }).innerText()) === 'Business analytics', 'the title')
     const tabs = await page.getByRole('tab').allInnerTexts()
-    expect(tabs.join('|') === 'Overview|Financial pipeline|Customers|Quote funnel|Projects|Consultations|Communication|AI usage and cost|Alerts|Acquisition|Engagement|Visitor funnels|Observations', `the tabs: ${tabs.join('|')}`)
+    expect(tabs.join('|') === 'Overview|Financial pipeline|Customers|Quote funnel|Projects|Consultations|Communication|AI usage and cost|Alerts|Acquisition|Engagement|Visitor funnels|Landing pages|Observations', `the tabs: ${tabs.join('|')}`)
     const answer = await api(page, '?section=executive&period=last_30_days')
     const data = JSON.parse(answer.text).data
     const requests = data.section.metrics.find((m) => m.id === 'newQuoteRequests')

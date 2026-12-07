@@ -227,3 +227,24 @@
   gap: var(--space-3);
   margin-top: var(--space-2);
 }
+
+/* PROMPT 40: the starting points under the services. */
+.points {
+  margin-top: var(--space-9);
+  padding-top: var(--space-7);
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.pointsTitle {
+  font-size: var(--fs-xl);
+  font-stretch: var(--fstretch-expanded);
+  letter-spacing: -0.02em;
+  line-height: var(--lh-tight);
+}
+
+.pointsIntro {
+  max-width: 44rem;
+  margin-top: var(--space-3);
+  color: var(--color-text-secondary);
+  line-height: var(--lh-relaxed);
+}

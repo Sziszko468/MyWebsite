@@ -317,7 +317,8 @@ describe('who may read them, and what they hold', () => {
   it('takes no other filter than the period and the language', async () => {
     const owner = await server.signIn('admin', 'filters@site.test')
     expect((await server.api('/api/admin/analytics?section=acquisition&source=newsletter', { headers: { Cookie: owner.cookie } })).status).toBe(422)
-    expect(SECTIONS.slice(-4)).toEqual([...GROWTH])
+    // The visitor sections are the last five: the four of PROMPT 39 and, before the observations, the landing pages of PROMPT 40 (their own test file).
+    expect(SECTIONS.slice(-5)).toEqual(['acquisition', 'engagement', 'conversion', 'landings', 'insights'])
   })
 })
 

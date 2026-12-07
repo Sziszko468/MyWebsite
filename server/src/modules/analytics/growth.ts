@@ -11,8 +11,8 @@ import type { Ctx } from './quotes.ts'
  * `unavailable` with its reason, never a zero. Definitions: docs/analytics-growth/METRIC_DEFINITIONS.md.
  */
 
-const opt = <T>(value: T | null): [T | null, T | null] => [value, value]
-const percent = (part: number, whole: number): number | null => (whole === 0 ? null : Math.round((part / whole) * 1000) / 10)
+export const opt = <T>(value: T | null): [T | null, T | null] => [value, value]
+export const percent = (part: number, whole: number): number | null => (whole === 0 ? null : Math.round((part / whole) * 1000) / 10)
 export const ROW_LIMIT = 50
 
 // ---- which period can be answered ------------------------------------------------------------------------------------------------------
@@ -59,11 +59,11 @@ export function describe(section: Section, ctx: Ctx, coverage: Coverage): void {
   }
 }
 
-const basis = (source: Basis['source'], limits: string[] = [], language = true): Basis => ({ source, filters: language ? ['period', 'language'] : ['period'], limits })
-const figure = (metric: Metric, b: Basis): Metric => ({ ...metric, basis: b })
+export const basis = (source: Basis['source'], limits: string[] = [], language = true): Basis => ({ source, filters: language ? ['period', 'language'] : ['period'], limits })
+export const figure = (metric: Metric, b: Basis): Metric => ({ ...metric, basis: b })
 
 /** A section that cannot be answered: every figure unavailable for the same reason, and nothing drawn. */
-function gapSection(section: Section, coverage: Coverage, ids: string[]): Section {
+export function gapSection(section: Section, coverage: Coverage, ids: string[]): Section {
   section.metrics.push(...ids.map((id) => unavailable(id, coverage.gap as string)))
   section.limitations.push(coverage.gap as string, ...coverage.limits)
   return section

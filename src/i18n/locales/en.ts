@@ -25,6 +25,13 @@ export const en: Dictionary = {
   },
   cta: {
     startProject: 'Start a project',
+    // PROMPT 40: a project page's "this kind of work" strip, the Work page's closing band and the Lab's way to the matching starting point.
+    projectShows: 'This project shows work like:',
+    similarTitle: 'Have a project like these?',
+    similarText: 'See which service or starting point fits it, or tell me about it straight away.',
+    similarServices: 'See the services',
+    similarTalk: 'Or just get in touch',
+    labNext: 'I also build custom digital experiences',
   },
   intro: {
     titleLine1: 'Welcome to',
@@ -139,6 +146,8 @@ export const en: Dictionary = {
     },
     build: {
       title: 'What I build',
+      // PROMPT 40: a block whose service has a page links to it.
+      open: 'See the service',
       items: {
         websites: {
           title: 'Websites',

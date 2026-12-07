@@ -17,7 +17,7 @@ import { shopMeta } from '../content/shop/meta'
 import { demoTypesFor } from '../demos/ids'
 import type { Language } from '../i18n/config'
 import type { Dictionary } from '../i18n/locales/hu'
-import { demoSlugOfPage, labIdOfPage, packageIdOfPage, projectIdOfPage, serviceIdOfPage, type NavPageId, type PageDef } from './pages'
+import { demoSlugOfPage, labIdOfPage, packageIdOfPage, projectIdOfPage, serviceIdOfPage, solutionIdOfPage, type NavPageId, type PageDef } from './pages'
 
 const NAV_IDS: readonly string[] = ['work', 'services', 'about', 'lab', 'contact']
 
@@ -129,6 +129,9 @@ export function buildDocumentMeta(
   }
   const shop =
     page.id === 'services' ? shopMeta.landing
+    : solutionIdOfPage(page.id) === 'digital-experiences' ? shopMeta.digitalExperiences
+    : solutionIdOfPage(page.id) === 'business-platforms' ? shopMeta.businessPlatforms
+    : solutionIdOfPage(page.id) === 'maintenance' ? shopMeta.maintenance
     : page.id === 'configure' ? shopMeta.configurator
     : page.id === 'cart' ? shopMeta.cart
     : page.id === 'full-experience' ? shopMeta.fullExperience

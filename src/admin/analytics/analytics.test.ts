@@ -176,6 +176,12 @@ describe('numbers, money and dates are written the way each language writes them
     expect(plain(formatMoney(0, 'HUF', 'en'))).toBe('HUF 0')
   })
 
+  it('shows every share the server sends as a percentage, never as a bare number (PROMPT 40: the landing pages’ share was drawn as “100”)', () => {
+    const shares = Object.keys(analyticsEn.metrics).filter((id) => /Share$|Rate$/.test(id))
+    expect(shares.length).toBeGreaterThanOrEqual(5)
+    for (const id of shares) expect(unitOf(id), id).toBe('percent')
+  })
+
   it('writes percentages, durations, estimated dollars and counts in the language', () => {
     expect(formatPercent(12.5, 'en')).toBe('12.5%')
     expect(formatPercent(12.5, 'hu')).toMatch(/^12,5\s?%$/)
@@ -210,7 +216,7 @@ describe('permissions, filters and the address', () => {
   it('offers a section only to a role that may read the data behind it (the server checks again on every request)', () => {
     const editor = can('requests:read', 'clients:read')
     const admin = can('requests:read', 'clients:read', 'system:read')
-    expect(SECTION_NAMES.filter((name) => canOpen(name, editor as never))).toEqual(['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'alerts', 'acquisition', 'engagement', 'conversion', 'insights'])
+    expect(SECTION_NAMES.filter((name) => canOpen(name, editor as never))).toEqual(['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'alerts', 'acquisition', 'engagement', 'conversion', 'landings', 'insights'])
     expect(SECTION_NAMES.filter((name) => canOpen(name, admin as never))).toEqual([...SECTION_NAMES])
     expect(SECTION_NAMES.filter((name) => canOpen(name, can() as never))).toEqual([])
     expect(canOpen('financial', can('clients:read') as never)).toBe(false)

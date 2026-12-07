@@ -152,9 +152,9 @@ export interface Meta {
 }
 
 export type SectionName = 'executive' | 'financial' | 'customers' | 'funnel' | 'projects' | 'consultations' | 'communication' | 'ai' | 'alerts' | GrowthSectionName
-export const SECTIONS: readonly SectionName[] = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts', 'acquisition', 'engagement', 'conversion', 'insights']
+export const SECTIONS: readonly SectionName[] = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts', 'acquisition', 'engagement', 'conversion', 'landings', 'insights']
 /** The sections about visitors (PROMPT 39, modules/analytics/growth.ts). */
-export type GrowthSectionName = 'acquisition' | 'engagement' | 'conversion' | 'insights'
+export type GrowthSectionName = 'acquisition' | 'engagement' | 'conversion' | 'landings' | 'insights'
 
 /** Where a growth figure comes from and what narrows it, so the screen can say both beside its definition, with the period and the section's limitations. */
 export interface Basis {

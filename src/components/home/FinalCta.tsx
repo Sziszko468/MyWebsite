@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
+import type { CtaId } from '../../analytics/events'
 import { useContact } from '../../profile/store'
 import { useI18n } from '../../i18n/useI18n'
 import { Button } from '../Button/Button'
@@ -31,6 +32,12 @@ interface FinalCtaProps {
   /** The band's anchor; "start" on the home page. */
   id?: string
   tone?: SectionTone
+  /** The measurement's name for the button, when the page knows it better than the destination does (PROMPT 40). */
+  cta?: CtaId
+  /** Done before the button navigates (a starting point puts the need into the cart here, as a service page does). */
+  onActivate?: () => void
+  /** More ways on, under the button: a second workflow, "Rather talk first?". */
+  more?: ReactNode
 }
 
 /**
@@ -40,9 +47,9 @@ interface FinalCtaProps {
  * shop's pages point it at the request builder. The e-mail address appears only once it is
  * set in config/site.ts.
  */
-export function FinalCta({ copy: given, action = { to: '/contact' }, id = 'start', tone = homeTone('start') }: FinalCtaProps = {}) {
+export function FinalCta({ copy: given, action = { to: '/contact' }, id = 'start', tone = homeTone('start'), cta, onActivate, more }: FinalCtaProps = {}) {
   // Which call to action this is, for the measurement: the closing band asks for a contact, or (on a service's page) for the request builder.
-  const measured = 'to' in action ? (action.to === '/contact' ? 'final-contact' : action.to === SHOP_PATHS.configure ? 'service-quote' : undefined) : undefined
+  const measured = cta ?? ('to' in action ? (action.to === '/contact' ? 'final-contact' : action.to === SHOP_PATHS.configure ? 'service-quote' : undefined) : undefined)
   const { t } = useI18n()
   const titleId = useId()
   const ref = usePointerField<HTMLDivElement>()
@@ -84,10 +91,11 @@ export function FinalCta({ copy: given, action = { to: '/contact' }, id = 'start
                   {copy.cta}
                 </Button>
               ) : (
-                <Button to={action.to} size="lg" arrow magnetic data-cta={measured}>
+                <Button to={action.to} size="lg" arrow magnetic data-cta={measured} onClick={onActivate}>
                   {copy.cta}
                 </Button>
               )}
+              {more && <div className={styles.more}>{more}</div>}
               {email && copy.emailLead && (
                 <p className={styles.mail}>
                   {copy.emailLead} <a href={`mailto:${email}`}>{email}</a>

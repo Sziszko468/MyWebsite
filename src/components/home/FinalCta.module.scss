@@ -15,6 +15,9 @@
   --color-accent-text: var(--brand-black);
   --color-on-accent: var(--brand-paper);
   --color-focus: var(--brand-black);
+  /* A secondary button in the band (PROMPT 40) is outlined in black, like the rest of its type. */
+  --color-border-strong: var(--brand-black);
+  --color-border: var(--brand-black);
   --shadow-glow: 0 10px 32px -8px rgb(0 0 0 / 45%);
 
   padding-block: calc(var(--space-9) + var(--_slant)) var(--space-section);
@@ -90,6 +93,16 @@
   display: grid;
   justify-items: start;
   gap: var(--space-4);
+}
+
+.more {
+  /* More ways on under the button (PROMPT 40): on a plate of the band's own red, so the lines behind never run through their words. */
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  background-color: var(--color-bg);
 }
 
 .mail {

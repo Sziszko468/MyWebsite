@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import { FinalCta } from '../components/home/FinalCta'
+import { LocalizedLink } from '../components/LocalizedLink/LocalizedLink'
+import { useI18n } from '../i18n/useI18n'
+import conversion from '../components/conversion/Conversion.module.scss'
 import { ArtifactsPanel } from '../components/lab/artifacts/ArtifactsPanel'
 import { useLocalized } from '../components/lab/core/useLabText'
 import { RacingEggLayer } from '../components/lab/easter/RacingEgg'
@@ -18,6 +21,7 @@ import { experimentPath } from '../content/lab'
  */
 export function LabPage() {
   const t = useLocalized(pageText)
+  const { t: words } = useI18n()
   const [egg, setEgg] = useState(false)
   useSecretSequence(() => setEgg(true), !egg)
 
@@ -32,6 +36,11 @@ export function LabPage() {
         id="start"
         copy={{ title: t.closing.title, text: t.closing.text, cta: t.closing.cta }}
         action={{ to: experimentPath('chromatic-distortion') }}
+        more={
+          <LocalizedLink to="/services/digital-experiences" className={conversion.inlineLink} data-cta="lab-experiences">
+            {words.cta.labNext} →
+          </LocalizedLink>
+        }
       />
       <RacingEggLayer open={egg} onClose={() => setEgg(false)} />
     </>

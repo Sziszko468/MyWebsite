@@ -20,6 +20,8 @@ export function canOpen(section: SectionName, can: (permission: Permission) => b
     case 'acquisition':
     case 'engagement':
     case 'conversion':
+    // PROMPT 40: the starting points and the calls to action, from the same measurement.
+    case 'landings':
     case 'insights':
       return can('requests:read')
     case 'customers':
@@ -53,11 +55,12 @@ export const SECTION_FILTERS: Record<SectionName, readonly FilterKey[]> = {
   acquisition: ['language'],
   engagement: ['language'],
   conversion: ['language'],
+  landings: ['language'],
   insights: ['language'],
 }
 
 /** The sections about visitors: their language filter means the language of the visit. */
-export const VISITOR_SECTIONS: ReadonlySet<SectionName> = new Set(['acquisition', 'engagement', 'conversion', 'insights'])
+export const VISITOR_SECTIONS: ReadonlySet<SectionName> = new Set(['acquisition', 'engagement', 'conversion', 'landings', 'insights'])
 
 /** The filters that are set (in the address) but that this section does not use: the screen says so instead of dropping them silently. */
 export function ignoredFilters(filters: FilterState, section: SectionName): FilterKey[] {
@@ -163,6 +166,7 @@ const UNITS: Record<string, Unit> = {
   averageProjectDurationDays: 'days',
   aiEstimatedCostUsdCombined: 'usd',
   growthEngagedShare: 'percent',
+  landingSubmittedShare: 'percent',
   growthQuoteConsentShare: 'percent',
   growthBookingConsentShare: 'percent',
 }

@@ -9,7 +9,7 @@ import { ApiError, get, queryString } from './client'
 export type AnalyticsLanguage = 'hu' | 'en' | 'nl'
 export const ANALYTICS_LANGUAGES: readonly AnalyticsLanguage[] = ['hu', 'en', 'nl']
 
-export const SECTION_NAMES = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts', 'acquisition', 'engagement', 'conversion', 'insights'] as const
+export const SECTION_NAMES = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts', 'acquisition', 'engagement', 'conversion', 'landings', 'insights'] as const
 export type SectionName = (typeof SECTION_NAMES)[number]
 
 export const PRESETS = ['today', 'yesterday', 'last_7_days', 'last_30_days', 'last_90_days', 'this_month', 'previous_month', 'this_year', 'previous_year', 'custom'] as const
