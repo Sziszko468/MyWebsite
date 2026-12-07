@@ -8,6 +8,7 @@ import { usePointerField } from '../motion/usePointerField'
 import { Section } from '../Section/Section'
 import type { SectionTone } from '../Section/tone'
 import styles from './FinalCta.module.scss'
+import { SHOP_PATHS } from '../../shop/paths'
 import { homeTone } from './rhythm'
 
 /** Lines that fan in from the top right towards the button's corner, as the hero's lines do, but closing in instead of flowing past. */
@@ -40,6 +41,8 @@ interface FinalCtaProps {
  * set in config/site.ts.
  */
 export function FinalCta({ copy: given, action = { to: '/contact' }, id = 'start', tone = homeTone('start') }: FinalCtaProps = {}) {
+  // Which call to action this is, for the measurement: the closing band asks for a contact, or (on a service's page) for the request builder.
+  const measured = 'to' in action ? (action.to === '/contact' ? 'final-contact' : action.to === SHOP_PATHS.configure ? 'service-quote' : undefined) : undefined
   const { t } = useI18n()
   const titleId = useId()
   const ref = usePointerField<HTMLDivElement>()
@@ -81,7 +84,7 @@ export function FinalCta({ copy: given, action = { to: '/contact' }, id = 'start
                   {copy.cta}
                 </Button>
               ) : (
-                <Button to={action.to} size="lg" arrow magnetic>
+                <Button to={action.to} size="lg" arrow magnetic data-cta={measured}>
                   {copy.cta}
                 </Button>
               )}

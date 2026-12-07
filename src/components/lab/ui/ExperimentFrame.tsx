@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { mayMeasure } from '../../../analytics/consent'
+import { track } from '../../../analytics/tracker'
 import { findExperiment, type LabId } from '../../../content/lab'
 import { LanguageSwitcher } from '../../LanguageSwitcher/LanguageSwitcher'
 import { LocalizedLink } from '../../LocalizedLink/LocalizedLink'
@@ -19,6 +21,9 @@ import { LabFullscreen } from './LabFullscreen'
 import { LabHelp } from './LabHelp'
 import { LabPanel } from './LabPanel'
 import type { LabView } from '../core/labMode'
+
+/** The keys that move or press on a focused stage (core/useLabInput.ts). */
+const STAGE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'Enter', ' '])
 
 interface ExperimentFrameProps {
   id: LabId
@@ -74,6 +79,13 @@ export function ExperimentFrame({
   const stagePointer = useRef<LabPointer | null>(null)
   const experiment = findExperiment(id)
   const copy = experiments[id]
+  // For the measurement (analytics/events.ts): the first touch of the stage or change of a control, once, and only which experiment.
+  const interacted = useRef(false)
+  const interact = () => {
+    if (interacted.current || !mayMeasure()) return
+    interacted.current = true
+    track('lab_interaction', { experiment: id })
+  }
 
   // Hands the stage's pointer on to the experience that asked for it (the generative full view).
   useEffect(() => {
@@ -119,7 +131,7 @@ export function ExperimentFrame({
         data-fullscreen={fullscreen.mode}
         data-lab-experiment={id}
       >
-        <div className={styles.stageArea}>
+        <div className={styles.stageArea} onPointerDownCapture={interact} onKeyDownCapture={(event) => STAGE_KEYS.has(event.key) && interact()}>
           <LabStage
             label={copy.stageLabel}
             view={state.view}
@@ -158,7 +170,7 @@ export function ExperimentFrame({
             </div>
           </header>
 
-          <div className={styles.middle}>
+          <div className={styles.middle} onInputCapture={interact} onChangeCapture={interact}>
             {notice && (
               <p className={styles.notice} role="status">
                 {notice}

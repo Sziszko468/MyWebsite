@@ -464,6 +464,7 @@ export const en: Dictionary = {
     region: 'Measurement and privacy',
     title: 'May we measure what works on this site?',
     text: 'We would send anonymous events, such as which page was opened. They carry no personal data, and what you type into a form is never sent.',
+    textOwn: 'We would count, on this site’s own server, what is opened and how far visitors get: under a random id for this visit and, if you came through a campaign link, with its name. What you type into a form is never part of it.',
     accept: 'Accept',
     decline: 'No, thanks',
     details: 'Details in the privacy notice',

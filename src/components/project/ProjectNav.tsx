@@ -47,7 +47,7 @@ export function ProjectNav({ name, neighbours, tone }: { name: string; neighbour
             <Button to="/work" variant="secondary">
               {t.project.backToPortfolio}
             </Button>
-            <Button to="/contact" size="lg" arrow magnetic>
+            <Button to="/contact" size="lg" arrow magnetic data-cta="project-contact">
               {t.hero.ctaSecondary}
             </Button>
           </div>

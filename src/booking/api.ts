@@ -1,3 +1,4 @@
+import { measurementFor } from '../analytics/firstParty'
 import { apiEndpoint } from '../config/api'
 import type { Language } from '../i18n/config'
 
@@ -152,7 +153,8 @@ const enc = encodeURIComponent
 
 export const fetchConfig = (lang: Language) => call<PublicConfig>('GET', `/api/consultations/config?lang=${lang}`)
 export const fetchDays = (type: string, from: string, to: string) => call<{ days: Day[] }>('GET', `/api/consultations/types/${enc(type)}/days?from=${from}&to=${to}`)
-export const sendBooking = (input: BookingInput) => call<Receipt>('POST', '/api/consultations/bookings', input)
+/** With consent, how the visitor arrived goes along so the booking can be counted (analytics/firstParty.ts); otherwise the answers alone. */
+export const sendBooking = (input: BookingInput) => call<Receipt>('POST', '/api/consultations/bookings', { ...input, ...measurementFor(apiEndpoint('/api/consultations/bookings')) })
 export const fetchBooking = (token: string) => call<BookingPage>('GET', `/api/consultations/manage/${enc(token)}`)
 export const fetchRescheduleDays = (token: string, from: string, to: string) => call<{ days: Day[] }>('GET', `/api/consultations/manage/${enc(token)}/days?from=${from}&to=${to}`)
 export const sendAction = (token: string, action: CustomerAction) => call<ActionResult>('POST', `/api/consultations/manage/${enc(token)}/actions`, action)

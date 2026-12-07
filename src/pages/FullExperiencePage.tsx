@@ -46,7 +46,7 @@ export function FullExperiencePage() {
           </h1>
           <p className={styles.lead}>{offer.hero.supporting[lang]}</p>
           <div className={styles.actions}>
-            <Button to={SHOP_PATHS.fullExperienceStart} size="lg" arrow>
+            <Button to={SHOP_PATHS.fullExperienceStart} size="lg" arrow data-cta="full-experience-start">
               {offer.hero.primaryCta[lang]}
             </Button>
             <Button href="#included" size="lg" variant="secondary">
@@ -119,7 +119,7 @@ export function FullExperiencePage() {
               </h3>
               <p>{c.customText}</p>
             </div>
-            <Button to={SHOP_PATHS.fullExperienceStart} size="lg" arrow aria-describedby={ids.custom}>
+            <Button to={SHOP_PATHS.fullExperienceStart} size="lg" arrow aria-describedby={ids.custom} data-cta="full-experience-start">
               {offer.hero.primaryCta[lang]}
             </Button>
           </div>

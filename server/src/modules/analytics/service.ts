@@ -6,6 +6,8 @@ import { CURRENCIES, type Currency } from '../quotes/money.ts'
 import { can } from '../auth/permissions.ts'
 import { aiSection } from './ai.ts'
 import { alertsSection } from './alerts.ts'
+import { acquisitionSection, conversionSection, engagementSection } from './growth.ts'
+import { insightsSection } from './insights.ts'
 import { emptySection, notPermitted, unavailable, withNote, type Filters, type FilterNote, type Meta, type Section, type SectionName, SECTIONS } from './model.ts'
 import { communicationMetrics, communicationSection, consultationSection, customerSection, flowOf, projectMetrics, projectSection } from './operations.ts'
 import { resolvePeriod, validZone, type Period } from './period.ts'
@@ -160,6 +162,19 @@ export function buildSectionFor(app: AppContext, access: Access, name: SectionNa
       break
     case 'alerts':
       section = access.requests || access.clients ? alertsSection(ctx, { requests: access.requests, clients: access.clients }) : notAllowed(name)
+      break
+    // Visitor analytics (PROMPT 39): about who comes to ask, so for the roles that read the requests.
+    case 'acquisition':
+      section = access.requests ? acquisitionSection(ctx) : notAllowed(name)
+      break
+    case 'engagement':
+      section = access.requests ? engagementSection(ctx) : notAllowed(name)
+      break
+    case 'conversion':
+      section = access.requests ? conversionSection(ctx) : notAllowed(name)
+      break
+    case 'insights':
+      section = access.requests ? insightsSection(ctx) : notAllowed(name)
       break
   }
   const selected = filters.projectStatus

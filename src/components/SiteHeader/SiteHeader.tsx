@@ -34,7 +34,7 @@ export function SiteHeader() {
           <CartLink />
           <ThemeToggle />
           <LanguageSwitcher />
-          <Button to="/contact" size="sm">
+          <Button to="/contact" size="sm" data-cta="header-start">
             {t.cta.startProject}
           </Button>
         </div>

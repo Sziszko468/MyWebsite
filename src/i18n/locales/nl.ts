@@ -464,6 +464,7 @@ export const nl: Dictionary = {
     region: 'Meting en privacy',
     title: 'Mogen we meten wat er op deze site werkt?',
     text: 'We zouden anonieme gebeurtenissen sturen, bijvoorbeeld welke pagina is geopend. Ze bevatten geen persoonsgegevens en wat je in een formulier typt wordt nooit verstuurd.',
+    textOwn: 'We zouden op de eigen server van deze site tellen wat bezoekers openen en hoe ver ze komen: onder een willekeurig id voor dit bezoek en, als je via de link van een campagne kwam, de naam daarvan. Wat je in een formulier typt, hoort daar nooit bij.',
     accept: 'Accepteren',
     decline: 'Nee, bedankt',
     details: 'Details in de privacyverklaring',

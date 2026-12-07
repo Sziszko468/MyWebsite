@@ -1,6 +1,7 @@
 import type { LabId } from '../content/lab'
 import type { ExtraId } from '../content/services/addons'
 import type { NeedId, PlanId, ServiceId } from '../content/services/ids'
+import type { Language } from '../i18n/config'
 
 /**
  * Every event the site can report, and the only things an event may carry: the id of something the
@@ -50,7 +51,32 @@ export interface AnalyticsEvents {
   booking_cancel_requested: Record<string, never>
   /** A customer asked to move (or moved) their booking on their booking page. */
   booking_reschedule_requested: Record<string, never>
+  /** A page of the website was shown (PROMPT 39). Which page is the event's `page`. */
+  page_viewed: Record<string, never>
+  /** The visitor chose another language with the language switcher. */
+  language_selected: { language: Language }
+  /** A package was chosen in the tier comparison (looking, not yet asking). */
+  comparison_used: { plan: PlanId }
+  /** The first thing typed or chosen in a form, once per form on the screen. Which form, never what. */
+  form_started: { form: FormId }
+  /** The first touch of an experiment's stage or controls. */
+  lab_interaction: { experiment: LabId }
+  /** One of the marked calls to action was used (`data-cta`): which one. */
+  cta_clicked: { cta: CtaId }
+  /** A link that starts a contact was used: the kind of channel only, never the address. */
+  contact_link_clicked: { channel: ContactChannel }
 }
+
+/** The forms whose start is reported (the server's list, server/src/modules/analytics/visitorModel.ts, is the same). */
+export const FORM_IDS = ['quote', 'full-experience', 'contact', 'booking'] as const
+export type FormId = (typeof FORM_IDS)[number]
+
+/** The calls to action that can be reported. An element is marked with `data-cta="<id>"`; any other value is ignored. */
+export const CTA_IDS = ['header-start', 'hero-projects', 'hero-contact', 'shop-services', 'service-quote', 'package-quote', 'full-experience-start', 'project-contact', 'project-demo', 'final-contact', 'consultation-book'] as const
+export type CtaId = (typeof CTA_IDS)[number]
+
+export const CONTACT_CHANNELS = ['email', 'phone', 'github', 'linkedin', 'website', 'other'] as const
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number]
 
 export type EventName = keyof AnalyticsEvents
 
@@ -91,4 +117,11 @@ export const EVENT_NAMES: readonly EventName[] = [
   'booking_confirmed',
   'booking_cancel_requested',
   'booking_reschedule_requested',
+  'page_viewed',
+  'language_selected',
+  'comparison_used',
+  'form_started',
+  'lab_interaction',
+  'cta_clicked',
+  'contact_link_clicked',
 ]

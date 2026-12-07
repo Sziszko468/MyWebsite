@@ -14,7 +14,7 @@ export function ConsultationCta({ variant = 'band' }: { variant?: 'band' | 'link
   if (!open) return null
   if (variant === 'link') {
     return (
-      <Button to="/consultation" variant="text" arrow>
+      <Button to="/consultation" variant="text" arrow data-cta="consultation-book">
         {words.cta.label}
       </Button>
     )
@@ -24,7 +24,7 @@ export function ConsultationCta({ variant = 'band' }: { variant?: 'band' | 'link
       <Container size="wide">
         <div className={styles.ctaInner}>
           <p className={styles.ctaLead}>{words.cta.lead}</p>
-          <Button to="/consultation" variant="secondary" arrow>
+          <Button to="/consultation" variant="secondary" arrow data-cta="consultation-book">
             {words.cta.label}
           </Button>
         </div>

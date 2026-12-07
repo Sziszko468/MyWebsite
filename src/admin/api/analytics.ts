@@ -9,7 +9,7 @@ import { ApiError, get, queryString } from './client'
 export type AnalyticsLanguage = 'hu' | 'en' | 'nl'
 export const ANALYTICS_LANGUAGES: readonly AnalyticsLanguage[] = ['hu', 'en', 'nl']
 
-export const SECTION_NAMES = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts'] as const
+export const SECTION_NAMES = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts', 'acquisition', 'engagement', 'conversion', 'insights'] as const
 export type SectionName = (typeof SECTION_NAMES)[number]
 
 export const PRESETS = ['today', 'yesterday', 'last_7_days', 'last_30_days', 'last_90_days', 'this_month', 'previous_month', 'this_year', 'previous_year', 'custom'] as const
@@ -37,7 +37,38 @@ export interface FilterSummary {
   notAppliedKinds?: string[]
 }
 
+/** Where a visitor figure comes from and what narrows it (PROMPT 39). */
+export interface Basis {
+  source: 'visit_events' | 'visits' | 'server_submissions' | 'business_records'
+  filters: Array<'period' | 'language'>
+  limits: string[]
+}
+
+export interface Collection {
+  enabled: boolean
+  firstDay: string | null
+  retentionDays: number
+  gap: string | null
+}
+
+export interface GrowthFunnel {
+  id: 'quote' | 'consultation'
+  stages: Array<{ stage: string; count: number; conversionFromPrevious: number | null; shareOfVisits: number | null }>
+}
+
+export interface Insight {
+  rule: string
+  subject: string | null
+  base: number
+  reached: number
+  sharePercent: number | null
+  minimum: number
+  below: number
+  status: 'observed' | 'not_observed' | 'insufficient'
+}
+
 export interface Metric {
+  basis?: Basis
   id: string
   kind: Kind
   state: State
@@ -81,6 +112,7 @@ export interface SeriesPoint {
 }
 
 export interface Series {
+  basis?: Basis
   id: string
   granularity: 'day' | 'month'
   unit: 'count' | 'minor' | 'usd' | 'days'
@@ -90,6 +122,7 @@ export interface Series {
 }
 
 export interface Distribution {
+  basis?: Basis
   id: string
   total: number
   items: Array<{ key: string; value: number; drill?: string | null; accepted?: number }>
@@ -97,6 +130,7 @@ export interface Distribution {
 }
 
 export interface Table {
+  basis?: Basis
   id: string
   columns: string[]
   rows: Array<Array<string | number | null>>
@@ -130,7 +164,7 @@ export interface Section {
   distributions: Distribution[]
   tables: Table[]
   limitations: string[]
-  extra?: { cohort?: { from: string; to: string }; stages?: FunnelStage[]; items?: AlertItem[]; leftOut?: string[]; truncated?: boolean }
+  extra?: { cohort?: { from: string; to: string }; stages?: FunnelStage[]; items?: AlertItem[]; leftOut?: string[]; truncated?: boolean; collection?: Collection; funnels?: GrowthFunnel[]; insights?: Insight[] }
   filterSummary?: { projectStatus: FilterSummary }
 }
 

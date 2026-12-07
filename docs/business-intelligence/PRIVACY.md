@@ -2,6 +2,8 @@
 
 The analytics are **aggregates over data the owner already holds**. They add no collection, no tracking, no cookie and no third party.
 
+> **PROMPT 39 added four visitor sections** (Acquisition, Engagement, Visitor funnels, Observations). They read the site's own visit measurement, which exists only when the owner switches it on and only for visitors who agree. What it collects and keeps is described in [../analytics-growth/PRIVACY.md](../analytics-growth/PRIVACY.md); this page is about the nine sections that read existing business records. The assistant's tools do not read the visitor sections.
+
 ## What goes where
 
 | Data | Reaches | Contains |
@@ -25,8 +27,8 @@ The analytics are **aggregates over data the owner already holds**. They add no 
 
 ## Retention and minimisation
 
-Analytics store nothing: there is no analytics table, cache or snapshot, so there is nothing to retain, expire or delete. The data behind them keeps the retention the source modules already define (conversations, bookings, the AI ledger, …); deleting a record there removes it from the next computation.
+The nine record-based sections store nothing: they have no table, cache or snapshot, so there is nothing to retain, expire or delete. (The visitor sections' own tables and their retention: [../analytics-growth/PRIVACY.md](../analytics-growth/PRIVACY.md).) The data behind them keeps the retention the source modules already define (conversations, bookings, the AI ledger, …); deleting a record there removes it from the next computation.
 
 ## For a privacy notice
 
-The analytics are internal processing of existing records for running the business. They do not change what the public privacy notice says about visitors: nothing is collected from visitors for analytics, no tracking pixel, no analytics cookie, no external analytics provider. (This is the factual state of the code; whether the notice needs a sentence about internal reporting is the owner's call, and no legal basis or retention period is invented here.)
+The analytics are internal processing of existing records for running the business. They do not change what the public privacy notice says about visitors: these sections collect nothing from visitors, and there is no tracking pixel, analytics cookie or external analytics provider. When visit measurement (PROMPT 39) is switched on, the notice and the consent question describe it. (This is the factual state of the code; whether the notice needs a sentence about internal reporting is the owner's call, and no legal basis or retention period is invented here.)

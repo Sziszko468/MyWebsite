@@ -3,6 +3,7 @@ import { forbidden, notFound, unauthorized } from '../../http/errors.ts'
 import { json, textReply } from '../../http/reply.ts'
 import type { RouteDef } from '../../http/router.ts'
 import { audit } from '../system/audit.ts'
+import { receiveEvents } from './collect.ts'
 import { exportFileName, sectionCsv } from './export.ts'
 import { SECTIONS, type SectionName } from './model.ts'
 import { accessOf, buildSection } from './service.ts'
@@ -30,6 +31,8 @@ export function analyticsRoutes(): RouteDef[] {
     return value as SectionName
   }
   return [
+    // The website's visit measurement (PROMPT 39): public, rate limited, and a no-op while collection is off (collect.ts says what is refused).
+    { method: 'POST', pattern: '/api/analytics/events', area: 'api', limit: 'events', handler: receiveEvents },
     // One section at a time (the screen loads the one being looked at).
     admin('/api/admin/analytics', (ctx) => {
       const session = needSession(ctx.session)

@@ -15,6 +15,7 @@ The administration has two roles (`admin`, `editor`). The analytics add **no per
 | Communication | `clients:read` | ✓ | ✓ |
 | Alerts | `requests:read` and/or `clients:read` (the rest is named as not available) | ✓ | ✓ |
 | AI usage and cost | `system:read` | ✓ | — |
+| Acquisition, Engagement, Visitor funnels, Observations (PROMPT 39, [../analytics-growth/](../analytics-growth/README.md)) | `requests:read` | ✓ | ✓ |
 | CSV of a section | the section's permission | ✓ | as above |
 | Assistant's analytics tools | `assistant:use` **and** the section's permission, re-read at every call | ✓ | financial/funnel/overview as above |
 

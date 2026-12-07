@@ -16,6 +16,11 @@ export function canOpen(section: SectionName, can: (permission: Permission) => b
     case 'financial':
     case 'funnel':
     case 'consultations':
+    // The visitor sections (PROMPT 39): about who comes to ask, so for the roles that read the requests.
+    case 'acquisition':
+    case 'engagement':
+    case 'conversion':
+    case 'insights':
       return can('requests:read')
     case 'customers':
     case 'projects':
@@ -45,7 +50,14 @@ export const SECTION_FILTERS: Record<SectionName, readonly FilterKey[]> = {
   communication: ['language'],
   ai: [],
   alerts: ['projectStatus'],
+  acquisition: ['language'],
+  engagement: ['language'],
+  conversion: ['language'],
+  insights: ['language'],
 }
+
+/** The sections about visitors: their language filter means the language of the visit. */
+export const VISITOR_SECTIONS: ReadonlySet<SectionName> = new Set(['acquisition', 'engagement', 'conversion', 'insights'])
 
 /** The filters that are set (in the address) but that this section does not use: the screen says so instead of dropping them silently. */
 export function ignoredFilters(filters: FilterState, section: SectionName): FilterKey[] {
@@ -150,6 +162,9 @@ const UNITS: Record<string, Unit> = {
   averageResponseHours: 'hours',
   averageProjectDurationDays: 'days',
   aiEstimatedCostUsdCombined: 'usd',
+  growthEngagedShare: 'percent',
+  growthQuoteConsentShare: 'percent',
+  growthBookingConsentShare: 'percent',
 }
 export const unitOf = (id: string): Unit => UNITS[id] ?? 'count'
 
@@ -166,6 +181,7 @@ export const TREND_OF: Record<string, string> = {
   aiVisitorRequests: 'aiRequestsVisitorSeries',
   aiAdminRequests: 'aiRequestsAdminSeries',
   aiEstimatedCostUsdCombined: 'aiEstimatedCostSeries',
+  growthVisits: 'growthVisitsSeries',
 }
 
 export type Direction = 'up' | 'down' | 'same'
@@ -189,6 +205,9 @@ export const PART_OF_WHOLE = new Set([
   'conversationsByStatus',
   'messagesByLanguage',
   'alertsBySeverity',
+  'visitsNewReturning',
+  'visitsByLanguage',
+  'contactByChannel',
 ])
 
 /** Several series drawn in one chart (parts of one picture), in the order they are drawn. A series of a group is not drawn on its own. */

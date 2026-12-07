@@ -96,7 +96,7 @@ export function PackagePage({ packageId }: { packageId: PackageId }) {
               )}
               <div className={styles.heroActions}>
                 {available ? (
-                  <Button to={start} size="lg" arrow>
+                  <Button to={start} size="lg" arrow data-cta="package-quote">
                     {fill(tiers.compare.start, { name: pkg.name })}
                   </Button>
                 ) : (

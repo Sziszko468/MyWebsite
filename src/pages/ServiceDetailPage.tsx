@@ -122,7 +122,7 @@ export function ServiceDetailPage({ serviceId }: { serviceId: ServiceId }) {
               </li>
             </ul>
             <div className={styles.actions}>
-              <Button to={SHOP_PATHS.configure} size="lg" arrow onClick={requestQuote}>
+              <Button to={SHOP_PATHS.configure} size="lg" arrow onClick={requestQuote} data-cta="service-quote">
                 {common.action.requestQuote}
               </Button>
               {inCart && !dirty ? (
@@ -369,7 +369,7 @@ export function ServiceDetailPage({ serviceId }: { serviceId: ServiceId }) {
               </dl>
 
               <div className={cx(styles.actions, styles.panelActions)}>
-                <Button to={SHOP_PATHS.configure} size="lg" arrow onClick={requestQuote}>
+                <Button to={SHOP_PATHS.configure} size="lg" arrow onClick={requestQuote} data-cta="service-quote">
                   {common.action.requestQuote}
                 </Button>
                 {inCart && !dirty ? (
@@ -402,6 +402,7 @@ export function ServiceDetailPage({ serviceId }: { serviceId: ServiceId }) {
         action={detail.sticky.label}
         to={SHOP_PATHS.configure}
         onActivate={requestQuote}
+        cta="service-quote"
         after="hero"
         hideOn={STICKY_HIDE_ON}
       />

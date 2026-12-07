@@ -229,6 +229,11 @@ export interface Config {
   email: EmailConfig
   /** Closed or archived requests older than this many days are deleted by the maintenance task; `null` keeps them. */
   retentionDays: number | null
+  /**
+   * Visit measurement (PROMPT 39, modules/analytics): stored only when `ANALYTICS_COLLECTION=true`; older than `ANALYTICS_RETENTION_DAYS` is deleted; at most
+   * `ANALYTICS_DAILY_EVENT_LIMIT` events are accepted a day.
+   */
+  analytics: { collection: boolean; retentionDays: number; dailyEventLimit: number }
   adminSessionHours: number
   adminIdleMinutes: number
   deployHookUrl: string | null
@@ -454,6 +459,8 @@ export function loadConfig(env: Env = process.env): Config {
   const retention = text('RETENTION_DAYS')
   const retentionDays = retention === null ? null : integer('RETENTION_DAYS', 0, 1, 3650)
 
+  const analytics = { collection: flag('ANALYTICS_COLLECTION', false), retentionDays: integer('ANALYTICS_RETENTION_DAYS', 180, 7, 730), dailyEventLimit: integer('ANALYTICS_DAILY_EVENT_LIMIT', 2000, 100, 20000) }
+
   const hook = text('DEPLOY_HOOK_URL')
   const countryHeader = text('COUNTRY_HEADER')
   if (countryHeader !== null && !/^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/.test(countryHeader)) bad('COUNTRY_HEADER', 'must be a header name (letters, digits and hyphens), for example CF-IPCountry')
@@ -637,6 +644,7 @@ export function loadConfig(env: Env = process.env): Config {
       maxAttempts,
     },
     retentionDays,
+    analytics,
     adminSessionHours,
     adminIdleMinutes,
     deployHookUrl,
@@ -678,6 +686,7 @@ export function redactedConfig(config: Config): Record<string, unknown> {
     ownerNotifications: config.email.provider !== 'none' && config.email.notifyTo !== null,
     smtp: config.email.smtp ? { host: config.email.smtp.host, port: config.email.smtp.port, secure: config.email.smtp.secure, authenticated: config.email.smtp.user !== null } : null,
     retentionDays: config.retentionDays,
+    visitAnalytics: config.analytics,
     rateLimits: config.rateLimitsEnabled,
     deployHook: config.deployHookUrl !== null,
     servesWebsite: config.staticDir !== null,

@@ -30,6 +30,7 @@ export interface Metric {
   drill: string | null
   /** What the selected project status does to this figure (present only when a status is selected). */
   filterNote?: FilterNote
+  basis?: Basis
 }
 
 /**
@@ -101,6 +102,7 @@ export interface Series {
   currency?: Currency
   points: SeriesPoint[]
   filterNote?: FilterNote
+  basis?: Basis
 }
 
 export interface Distribution {
@@ -109,6 +111,7 @@ export interface Distribution {
   /** `accepted`: for the interest lists, how many of the requests that asked for it were followed by an accepted quotation. */
   items: Array<{ key: string; value: number; drill?: string | null; accepted?: number }>
   filterNote?: FilterNote
+  basis?: Basis
 }
 
 export interface Table {
@@ -116,6 +119,7 @@ export interface Table {
   columns: string[]
   rows: Array<Array<string | number | null>>
   filterNote?: FilterNote
+  basis?: Basis
 }
 
 /** What the selected project status does to a whole section (present only when a status is selected). */
@@ -147,8 +151,20 @@ export interface Meta {
   currencyNote: 'never_summed_across_currencies'
 }
 
-export type SectionName = 'executive' | 'financial' | 'customers' | 'funnel' | 'projects' | 'consultations' | 'communication' | 'ai' | 'alerts'
-export const SECTIONS: readonly SectionName[] = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts']
+export type SectionName = 'executive' | 'financial' | 'customers' | 'funnel' | 'projects' | 'consultations' | 'communication' | 'ai' | 'alerts' | GrowthSectionName
+export const SECTIONS: readonly SectionName[] = ['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'ai', 'alerts', 'acquisition', 'engagement', 'conversion', 'insights']
+/** The sections about visitors (PROMPT 39, modules/analytics/growth.ts). */
+export type GrowthSectionName = 'acquisition' | 'engagement' | 'conversion' | 'insights'
+
+/** Where a growth figure comes from and what narrows it, so the screen can say both beside its definition, with the period and the section's limitations. */
+export interface Basis {
+  /** `visit_events` (what consenting visits reported), `visits` (one row per consenting visit), `server_submissions` (the server's own record of a stored form), `business_records` (requests, bookings, quotations). */
+  source: 'visit_events' | 'visits' | 'server_submissions' | 'business_records'
+  /** Which filters narrow it: the period always, the language when it applies. */
+  filters: Array<'period' | 'language'>
+  /** Limitation codes that apply to this figure in particular. */
+  limits: string[]
+}
 
 export interface Notice {
   /** A code the screen words: what the system does not store, or what a number does not mean. */

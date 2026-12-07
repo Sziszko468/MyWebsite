@@ -30,7 +30,7 @@ export function DemoEntry({ slug, demo }: { slug: string; demo: ProjectDemo }) {
           <p className={styles.summary}>{kind.summary}</p>
           <p className={styles.note}>{text.entry.note}</p>
           <div className={styles.actions}>
-            <Button to={demoPath(slug)} variant="primary" arrow>
+            <Button to={demoPath(slug)} variant="primary" arrow data-cta="project-demo">
               {text.entry.open}
               <span className="visually-hidden">: {kind.name}</span>
             </Button>

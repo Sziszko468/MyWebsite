@@ -19,6 +19,7 @@ import {
   QUOTATION_STATUS_OPTIONS,
   SECTION_FILTERS,
   SLUG,
+  VISITOR_SECTIONS,
   canOpen,
   ignoredFilters,
   queryFor,
@@ -121,7 +122,7 @@ function FilterBar({ section, filters, onChange, onReset, problem }: { section: 
           </>
         )}
         {shown.has('currency') && <SelectField label={t.filters.currency} value={filters.currency} onChange={(event) => onChange({ currency: event.target.value as FilterState['currency'] })} options={[any(t.filters.allCurrencies), ...CURRENCY_OPTIONS.map((code) => ({ value: code, label: `${code} · ${(t.money as Record<string, string>)[code]}` }))]} compact />}
-        {shown.has('language') && <SelectField label={t.filters.language} value={filters.language} onChange={(event) => onChange({ language: event.target.value as FilterState['language'] })} options={[any(t.filters.allLanguages), ...ANALYTICS_LANGUAGES.map((code) => ({ value: code, label: word(keys, code) }))]} compact />}
+        {shown.has('language') && <SelectField label={VISITOR_SECTIONS.has(section) ? t.filters.visitLanguage : t.filters.language} value={filters.language} onChange={(event) => onChange({ language: event.target.value as FilterState['language'] })} options={[any(t.filters.allLanguages), ...ANALYTICS_LANGUAGES.map((code) => ({ value: code, label: word(keys, code) }))]} compact />}
         {(shown.has('service') || shown.has('package')) && <CatalogFilters filters={filters} onChange={onChange} showService={shown.has('service')} showPackage={shown.has('package')} language={language} />}
         {shown.has('quoteStatus') && <SelectField label={t.filters.quoteStatus} value={filters.quoteStatus} onChange={(event) => onChange({ quoteStatus: event.target.value })} options={[any(t.filters.any), ...options(QUOTATION_STATUS_OPTIONS)]} compact />}
         {shown.has('projectStatus') && <SelectField label={t.filters.projectStatus} value={filters.projectStatus} onChange={(event) => onChange({ projectStatus: event.target.value })} options={[any(t.filters.any), ...options(PROJECT_STATUS_OPTIONS)]} hint={t.filters.projectStatusHint} compact />}

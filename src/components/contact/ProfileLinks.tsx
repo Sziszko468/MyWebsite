@@ -32,7 +32,7 @@ export function ProfileLinks() {
         {links.map((link) => (
           <li key={link.id}>
             {link.external ? (
-              <a className={styles.link} href={link.href} target="_blank" rel="noopener noreferrer">
+              <a className={styles.link} href={link.href} target="_blank" rel="noopener noreferrer" data-contact={link.id}>
                 <span>{link.label}</span>
                 <span className="visually-hidden"> {t.a11y.opensInNewTab}</span>
                 <span className={styles.arrow} aria-hidden="true">
@@ -40,7 +40,7 @@ export function ProfileLinks() {
                 </span>
               </a>
             ) : (
-              <a className={styles.link} href={link.href}>
+              <a className={styles.link} href={link.href} data-contact={link.id}>
                 <span>{link.label}</span>
                 <span className={styles.arrow} aria-hidden="true">
                   →

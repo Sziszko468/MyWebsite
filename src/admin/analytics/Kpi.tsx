@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import { Link } from 'react-router'
 import { cx } from '../../utils/cx'
-import type { FilterNote, Metric, MoneyMetric, Series } from '../api/analytics'
+import type { Basis, FilterNote, Metric, MoneyMetric, Series } from '../api/analytics'
 import { Icon } from '../components/Icon'
 import { fill } from '../i18n'
 import type { AnalyticsText } from '../i18n/analytics'
@@ -87,6 +87,38 @@ function Definition({ help }: { help: string }) {
   )
 }
 
+/** The period the screen asked for, in words, for each figure's "about" box. */
+export const PeriodText = createContext('')
+
+/** Where a visitor figure comes from, its period, the filters that narrow it and what it cannot tell (PROMPT 39). */
+export function BasisNote({ basis }: { basis: Basis | undefined }) {
+  const t = useAnalyticsText()
+  const period = useContext(PeriodText)
+  if (!basis) return null
+  const words = t.growth.basis
+  return (
+    <details className={styles.definition}>
+      <summary>{words.title}</summary>
+      <dl className={styles.basis}>
+        <dt>{words.source}</dt>
+        <dd>{(t.growth.sources as Record<string, string>)[basis.source] ?? humanize(basis.source)}</dd>
+        <dt>{words.period}</dt>
+        <dd>{period}</dd>
+        <dt>{words.filters}</dt>
+        <dd>{basis.filters.map((filter) => (t.growth.filterNames as Record<string, string>)[filter] ?? humanize(filter)).join(', ')}</dd>
+        {basis.limits.length > 0 && (
+          <>
+            <dt>{words.limits}</dt>
+            {basis.limits.map((code) => (
+              <dd key={code}>{(t.limitations as Record<string, string>)[code] ?? humanize(code)}</dd>
+            ))}
+          </>
+        )}
+      </dl>
+    </details>
+  )
+}
+
 function Unavailable({ reason, state }: { reason: string | null; state: 'unavailable' | 'not_permitted' }) {
   const t = useAnalyticsText()
   return (
@@ -140,6 +172,7 @@ export function KpiCard({ metric, trend }: { metric: Metric; trend?: Series | nu
         )}
         <ScopeNote note={metric.filterNote} explained={statesItsReason(metric)} />
         <Definition help={help} />
+        <BasisNote basis={metric.basis} />
         {available && metric.drill && (
           <Link className={styles.drill} to={metric.drill}>
             {t.actions.openRecords}

@@ -113,6 +113,15 @@ AUDIT_PLAYWRIGHT=/path/to/playwright node tools/e2e/analytics-journey.cjs --base
 
 The analytics dashboard in a real Chrome against the **built** administration and a **fresh scratch backend** seeded with SYNTHETIC rows (`tools/audit/seed-analytics.mjs`): the screen shows the server's own figures; the project status filter marks every figure as filtered, not filtered (and why) or empty by definition (overview, projects, alerts, an unused filter in the address, the CSV `[filter-scope]`, Hungarian and Dutch); a period and the filters live in the address and survive a reload and the back button; a bad custom range is refused before the server is asked; hostile addresses are dropped or refused (422/404); the currency filter separates money; the three languages and their number formats; tab keyboard; drill-down opens the named page with the named filter; every chart has its table; alerts have a rule and a next step; the CSV is the section (byte order mark, period, zone, time, kinds, limits, nothing private); printing marks one section and cleans up; an editor does not see the AI section and cannot export it; nobody signed out can read or export anything.
 
+## Visitor analytics journey (PROMPT 39)
+
+```bash
+MSYS_NO_PATHCONV=1 VITE_API_URL=/ VITE_ANALYTICS_ENDPOINT=first-party VITE_SITE_URL=https://example.test npm run build
+AUDIT_PLAYWRIGHT=/path/to/playwright node tools/e2e/growth-journey.cjs --base=http://127.0.0.1:8788 --email=admin@example.test --password=<the test password> --db=<scratch>/app.sqlite [--out=<dir>]
+```
+
+The whole measurement path in a real Chrome against the **first-party build** served by a **fresh scratch backend** started with `ANALYTICS_COLLECTION=true` and `RATE_LIMITS=false` (everything comes from one address). 17 steps: nothing before consent; a campaign arrival, pages, a project button, a service, the Lab, a language switch, a quote request, a booking and a message, then exactly that in the administration; nothing private stored; declining and Global Privacy Control send nothing; with the collector aborted, failing or hanging the forms still work; withdrawal, a signed-in administrator, the privacy notice and 390/320 px phones. It changes the booking settings and creates records: **throw-away database only**.
+
 ## Controlled AI automation journey (PROMPT 33)
 
 ```bash

@@ -23,6 +23,7 @@ const posix = (path: string) => relative(SRC, path).split(sep).join('/')
 const STORAGE_USERS = [
   'ai/client.ts',
   'analytics/consent.ts',
+  'analytics/visit.ts',
   'components/intro/introPolicy.ts',
   'components/lab/artifacts/artifactDb.ts',
   'components/lab/core/useLabView.ts',
@@ -36,6 +37,7 @@ const STORAGE_USERS = [
 const KEY_OWNERS: Record<string, string[]> = {
   'ai/client.ts': ['cc-ai'],
   'analytics/consent.ts': ['cc-consent-v1'],
+  'analytics/visit.ts': ['cc-visit-v1', 'cc-measure-v1'],
   'components/intro/introPolicy.ts': ['intro:seen', 'intro:skip'],
   'components/lab/artifacts/artifactDb.ts': ['lab-artifacts'],
   'components/lab/core/labMode.ts': ['lab:view'],

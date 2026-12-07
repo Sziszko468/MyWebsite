@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { measurementFor } from '../../analytics/firstParty'
 import { track } from '../../analytics/tracker'
 import { quoteConfig } from '../../config/quote'
 import { siteConfig } from '../../config/site'
@@ -6,6 +7,7 @@ import { getPackage } from '../../content/packages'
 import { afterInquirySteps } from '../../content/services/process'
 import { NEED_IDS, PLAN_IDS, type NeedId, type PlanId } from '../../content/services/ids'
 import { createTransport } from '../../forms/submit'
+import { useFormStart } from '../../forms/useFormStart'
 import { LANGUAGE_META } from '../../i18n/config'
 import { useI18n } from '../../i18n/useI18n'
 import { allowedExtras, clearCart } from '../../shop/cart'
@@ -73,6 +75,7 @@ export function Configurator() {
   const formRef = useRef<HTMLFormElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const movedRef = useRef(false)
+  const start = useFormStart('quote')
 
   // The answers of the steps before this one must still hold (the cart can change on another page);
   // if one does not, the builder opens on that step instead.
@@ -134,7 +137,7 @@ export function Configurator() {
     }
     const items = cart.lines.length
     const rows = summaryRows(cart, details, lang, summaryText, { contact: true }).filter(([, value]) => value !== c.summary.empty)
-    await submit(toRequest(cart, details, lang), () => {
+    await submit({ ...toRequest(cart, details, lang), ...measurementFor(quoteConfig.endpoint) }, () => {
       setSentRows(rows)
       track('quote_request_submitted', { form: 'inquiry', items })
       cartStore.update(clearCart)
@@ -247,7 +250,7 @@ export function Configurator() {
         </ol>
       </div>
 
-      <form ref={formRef} noValidate onSubmit={onSubmit} aria-busy={sending || undefined}>
+      <form ref={formRef} noValidate onSubmit={onSubmit} onInputCapture={start} onChangeCapture={start} aria-busy={sending || undefined}>
         <h2 ref={headingRef} tabIndex={-1} className={styles.stepTitle}>
           {c.titles[step]}
         </h2>

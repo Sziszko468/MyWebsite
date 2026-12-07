@@ -1,4 +1,4 @@
-import { measurementIsOffered } from '../analytics/offer'
+import { measurementIsFirstParty, measurementIsOffered } from '../analytics/offer'
 import { Container } from '../components/Container/Container'
 import { LocalizedLink } from '../components/LocalizedLink/LocalizedLink'
 import { privacyText as text, storedItems } from '../content/privacy'
@@ -14,6 +14,7 @@ import styles from './PrivacyPage.module.scss'
 export function PrivacyPage() {
   const { lang } = useI18n()
   const measuring = measurementIsOffered()
+  const ownMeasurement = measurementIsFirstParty()
   const { email } = useContact()
 
   return (
@@ -42,7 +43,7 @@ export function PrivacyPage() {
           <p>{text.stored.text[lang]}</p>
           <dl className={styles.items}>
             {storedItems
-              .filter((item) => measuring || !item.onlyWithMeasurement)
+              .filter((item) => (measuring || !item.onlyWithMeasurement) && (ownMeasurement || !item.onlyWithOwnMeasurement))
               .map((item) => (
                 <div key={item.name} className={styles.item}>
                   <dt>
@@ -115,7 +116,7 @@ export function PrivacyPage() {
           <h2 id="privacy-measurement">{text.measurement.title[lang]}</h2>
           {measuring ? (
             <ul>
-              {text.measurement.on.map((item) => (
+              {(ownMeasurement ? text.measurement.own : text.measurement.on).map((item) => (
                 <li key={item.en}>{item[lang]}</li>
               ))}
             </ul>

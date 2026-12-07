@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { track } from '../../analytics/tracker'
+import { useFormStart } from '../../forms/useFormStart'
 import { fetchConfig, fetchDays, newSubmissionKey, sendBooking, type Day, type Failure, type PublicConfig, type PublicType, type Receipt, type Slot } from '../../booking/api'
 import { useMonthDays } from '../../booking/useMonthDays'
 import { addDays, addMonths, dayLabel, firstOfMonth, instantClock, instantDay, instantKey, zoneName, type DateKey } from '../../booking/dates'
@@ -491,8 +492,9 @@ function DetailsForm({ words, draft, errors, formRef, onChange, onSubmit, onBack
   const d = words.details
   const privacy = siteConfig.legal.find((entry) => entry.id === 'privacy')?.path ?? null
   const failed = Object.values(errors).some(Boolean)
+  const start = useFormStart('booking')
   return (
-    <form ref={formRef} className={styles.form} onSubmit={onSubmit} noValidate>
+    <form ref={formRef} className={styles.form} onSubmit={onSubmit} onInputCapture={start} onChangeCapture={start} noValidate>
       {failed && (
         <p className={styles.notice} role="alert">
           {words.errors.summary}

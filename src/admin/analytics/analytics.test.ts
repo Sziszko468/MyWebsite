@@ -210,7 +210,7 @@ describe('permissions, filters and the address', () => {
   it('offers a section only to a role that may read the data behind it (the server checks again on every request)', () => {
     const editor = can('requests:read', 'clients:read')
     const admin = can('requests:read', 'clients:read', 'system:read')
-    expect(SECTION_NAMES.filter((name) => canOpen(name, editor as never))).toEqual(['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'alerts'])
+    expect(SECTION_NAMES.filter((name) => canOpen(name, editor as never))).toEqual(['executive', 'financial', 'customers', 'funnel', 'projects', 'consultations', 'communication', 'alerts', 'acquisition', 'engagement', 'conversion', 'insights'])
     expect(SECTION_NAMES.filter((name) => canOpen(name, admin as never))).toEqual([...SECTION_NAMES])
     expect(SECTION_NAMES.filter((name) => canOpen(name, can() as never))).toEqual([])
     expect(canOpen('financial', can('clients:read') as never)).toBe(false)
@@ -331,6 +331,57 @@ describe('a figure that does not exist is never drawn as a zero', () => {
     expect(render(h(KpiCard, { metric: value }), 'hu')).toContain('Átlagos válaszidő')
     expect(render(h(KpiCard, { metric: value }), 'nl')).toContain('Gemiddelde antwoordtijd')
     expect(render(h(KpiCard, { metric: metric({ id: 'newQuoteRequests', value: 12345.5 }) }), 'hu')).toMatch(/12\s345,5/)
+  })
+})
+
+describe('the visitor sections (PROMPT 39)', () => {
+  const basis = { source: 'visits' as const, filters: ['period', 'language'] as Array<'period' | 'language'>, limits: ['visit_is_one_tab'] }
+  const collection = { enabled: true, firstDay: '2026-10-01', retentionDays: 180, gap: null }
+
+  it('says whether visitors are measured, and for each figure where it comes from, its period, its filters and its limits', () => {
+    const html = render(h(SectionView, { answer: answer({ name: 'acquisition', metrics: [metric({ id: 'growthVisits', value: 6, previous: null, change: null, changePercent: null, comparison: 'none', basis })], extra: { collection }, limitations: ['consented_visits_only'] }) }))
+    expect(html).toContain('Measurement is on. First recorded day: 1 Oct 2026.')
+    expect(html).toContain('Visit data is deleted after 180 days.')
+    expect(html).toContain('About these figures')
+    expect(html).toContain('Visits that agreed to measurement (one per browser tab)')
+    expect(html).toContain('5 Oct 2026 to 3 Nov 2026')
+    expect(html).toContain('period, visit language')
+    expect(html).toContain('A visit is one browser tab')
+    expect(html).toContain('Only visitors who agreed to measurement are counted')
+  })
+
+  it('shows an unanswerable period as unavailable with its reason, never as zero', () => {
+    const html = render(h(SectionView, { answer: answer({ name: 'conversion', metrics: [metric({ id: 'growthQuoteSubmissions', state: 'unavailable', value: null, previous: null, change: null, changePercent: null, comparison: 'none', reason: 'collection_off' })], extra: { collection: { enabled: false, firstDay: null, retentionDays: 180, gap: 'collection_off' } }, limitations: ['collection_off'] }) }))
+    expect(html).toContain('Not available')
+    expect(html).toContain('Measurement is off on this server and nothing is recorded.')
+    expect(html).not.toMatch(/>0<|kpiValue/)
+  })
+
+  it('draws each funnel with its stages in words and its numbers as a table, and keeps the plain funnel tables for the file only', () => {
+    const stages = [
+      { stage: 'visits', count: 6, conversionFromPrevious: null, shareOfVisits: null },
+      { stage: 'explored', count: 4, conversionFromPrevious: 66.7, shareOfVisits: 66.7 },
+    ]
+    const html = render(h(SectionView, { answer: answer({ name: 'conversion', extra: { collection, funnels: [{ id: 'quote', stages }, { id: 'consultation', stages }] }, tables: [{ id: 'quoteFunnel', columns: ['stage', 'visits'], rows: [['visits', 6]], basis }] }) }))
+    expect(html).toContain('Quote funnel')
+    expect(html).toContain('Consultation funnel')
+    expect(html).toContain('Looked at content')
+    expect(html).toContain('66.7% of the stage before')
+    expect(html).toContain('<table')
+    expect(html).not.toContain('Visits by the furthest stage reached.')
+  })
+
+  it('shows an observation with what was counted, its period, its rule and a reading marked as possible, and nothing more without data', () => {
+    const observed = { rule: 'campaign_low_engagement', subject: 'cold', base: 30, reached: 0, sharePercent: 0, minimum: 30, below: 20, status: 'observed' as const }
+    const html = render(h(SectionView, { answer: answer({ name: 'insights', extra: { collection, insights: [observed] } }) }))
+    expect(html).toContain('Campaign visits that did little')
+    expect(html).toContain('Campaign cold: 0 of 30 visits did more than arrive (0%).')
+    expect(html).toContain('Possible reading, not a cause')
+    expect(html).toContain('5 Oct 2026 to 3 Nov 2026')
+    expect(html).toContain('at least 30 visits')
+    const little = render(h(SectionView, { answer: answer({ name: 'insights', extra: { collection, insights: [{ ...observed, base: 3, status: 'insufficient' }] } }) }))
+    expect(little).toContain('No rule has enough data yet.')
+    expect(little).not.toContain('Possible reading')
   })
 })
 

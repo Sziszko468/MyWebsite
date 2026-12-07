@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { measurementFor } from '../../analytics/firstParty'
 import { track } from '../../analytics/tracker'
 import { contactConfig } from '../../config/contact'
 import { siteConfig } from '../../config/site'
@@ -7,6 +8,7 @@ import { buildContactSummary } from '../../contact/summary'
 import { CONTACT_KINDS, type ContactDraft, type ContactField, type ContactRequest } from '../../contact/types'
 import { CONTACT_LIMITS, toContactRequest, validateContact } from '../../contact/validation'
 import { createTransport, type Transport } from '../../forms/submit'
+import { useFormStart } from '../../forms/useFormStart'
 import { useI18n } from '../../i18n/useI18n'
 import { fill } from '../../utils/format'
 import { Button } from '../Button/Button'
@@ -45,6 +47,7 @@ export function ContactForm({ draft, onChange, onReset, transport: given }: Cont
 
   const transport = useMemo(() => given ?? createTransport<ContactRequest>(contactConfig.endpoint), [given])
   const submission = useSubmission(transport)
+  const start = useFormStart('contact')
 
   const [tried, setTried] = useState(false)
   const [attempts, setAttempts] = useState(0)
@@ -68,7 +71,8 @@ export function ContactForm({ draft, onChange, onReset, transport: given }: Cont
       setAttempts((count) => count + 1)
       return
     }
-    await submission.submit(toContactRequest(draft, lang), () => {
+    // With consent and this site's own backend, how the sender arrived goes along (analytics/firstParty.ts); otherwise nothing is added.
+    await submission.submit({ ...toContactRequest(draft, lang), ...measurementFor(contactConfig.endpoint) }, () => {
       track('quote_request_submitted', { form: 'contact', items: 0 })
       onReset()
     })
@@ -95,7 +99,7 @@ export function ContactForm({ draft, onChange, onReset, transport: given }: Cont
     <div className={styles.card}>
       {transport.id === 'none' && <SubmissionNotice>{c.unavailable.notice}</SubmissionNotice>}
 
-      <form ref={formRef} noValidate onSubmit={onSubmit} aria-busy={sending || undefined}>
+      <form ref={formRef} noValidate onSubmit={onSubmit} onInputCapture={start} onChangeCapture={start} aria-busy={sending || undefined}>
         <div className={styles.fields}>
           <TextField
             label={c.fields.name.label}

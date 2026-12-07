@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { Navigate, Outlet, useLocation, useParams } from 'react-router'
 import { AppShell } from '../components/AppShell/AppShell'
+import { Measurement } from '../components/Consent/Measurement'
 import { RouteErrorBoundary } from '../components/ErrorBoundary/RouteErrorBoundary'
 import { ShopFallback } from '../components/shop/ShopFallback'
 import { DEFAULT_LANGUAGE, isLanguage } from '../i18n/config'
@@ -97,6 +98,7 @@ export function LanguageLayout() {
       <DocumentMeta page={page} />
       <ScrollManager path={rest} hash={hash} />
       <LanguageSwitchCue lang={lang} />
+      <Measurement page={rest} />
       <AppShell immersive={page ? labIdOfPage(page.id) !== null : false} motionScope={scope}>
         {/*
           One boundary for every lazy page, mounted for the whole visit and above the page's own key. The

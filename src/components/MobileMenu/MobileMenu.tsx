@@ -118,7 +118,7 @@ export function MobileMenu() {
               <ThemeToggle />
               <LanguageSwitcher />
             </div>
-            <Button to="/contact" size="lg" fullWidth arrow onClick={closeMenu}>
+            <Button to="/contact" size="lg" fullWidth arrow onClick={closeMenu} data-cta="header-start">
               {t.cta.startProject}
             </Button>
           </div>

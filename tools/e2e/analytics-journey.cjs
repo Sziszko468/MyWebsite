@@ -80,11 +80,11 @@ const valueOf = async (page, name) => (await card(page, name).locator('p').first
   const page = admin.page
   console.log('Analytics journey')
 
-  await step('the screen opens with its nine sections and the server\'s own figures', async () => {
+  await step('the screen opens with its thirteen sections (four about visitors, PROMPT 39) and the server\'s own figures', async () => {
     await open(page)
     expect((await page.getByRole('heading', { level: 1 }).innerText()) === 'Business analytics', 'the title')
     const tabs = await page.getByRole('tab').allInnerTexts()
-    expect(tabs.join('|') === 'Overview|Financial pipeline|Customers|Quote funnel|Projects|Consultations|Communication|AI usage and cost|Alerts', `the tabs: ${tabs.join('|')}`)
+    expect(tabs.join('|') === 'Overview|Financial pipeline|Customers|Quote funnel|Projects|Consultations|Communication|AI usage and cost|Alerts|Acquisition|Engagement|Visitor funnels|Observations', `the tabs: ${tabs.join('|')}`)
     const answer = await api(page, '?section=executive&period=last_30_days')
     const data = JSON.parse(answer.text).data
     const requests = data.section.metrics.find((m) => m.id === 'newQuoteRequests')
@@ -158,7 +158,9 @@ const valueOf = async (page, name) => (await card(page, name).locator('p').first
     await page.getByLabel('Project status', { exact: true }).selectOption('on_hold')
     await settle(page)
     expect(page.url().includes('projectStatus=on_hold'), `url ${page.url()}`)
-    expect((await page.locator('[role=note]', { hasText: 'Project status filter: On hold' }).count()) === 1, 'the section says which status filters it, and that some figures keep their own meaning')
+    // The new answer may arrive after `settle` has looked: wait for the note itself before counting it.
+    await page.locator('[role=note]', { hasText: 'Project status filter: On hold' }).first().waitFor({ timeout: 8000 }).catch(() => {})
+    expect((await page.locator('[role=note]', { hasText: 'Project status filter: On hold' }).count()) === 1,'the section says which status filters it, and that some figures keep their own meaning')
     expect((await card(page, 'Active projects').innerText()).includes('Filtered by project status'), 'a figure about projects now is marked filtered')
     expect((await card(page, 'Completed projects').innerText()).includes('Not filtered by project status'), 'an event of the period is marked not filtered')
     expect(/whatever status the project has today/.test(await card(page, 'Completed projects').innerText()), 'and says why')
@@ -249,7 +251,7 @@ const valueOf = async (page, name) => (await card(page, name).locator('p').first
     expect((await page.getByRole('tab', { name: 'Financial pipeline' }).getAttribute('aria-selected')) === 'true', 'the financial tab is selected')
     await page.keyboard.press('End')
     await settle(page)
-    expect(page.url().includes('section=alerts'), `url ${page.url()}`)
+    expect(page.url().includes('section=insights'), `url ${page.url()}`)
   })
 
   await step('a drill-down opens the page it names, with the filter it names', async () => {
@@ -258,6 +260,8 @@ const valueOf = async (page, name) => (await card(page, name).locator('p').first
     await page.waitForURL(/\/admin\/communications/, { timeout: 8000 })
     await settle(page)
     expect(page.url().includes('filter=waiting_owner'), `url ${page.url()}`)
+    // The list page draws its filters after its own data: wait for the chosen one before reading them all.
+    await page.waitForFunction(() => [...document.querySelectorAll('select')].some((s) => s.value === 'waiting_owner'), null, { timeout: 8000 }).catch(() => {})
     const selected = await page.evaluate(() => [...document.querySelectorAll('select')].map((s) => s.options[s.selectedIndex]?.value))
     expect(selected.includes('waiting_owner'), `the list starts filtered: ${selected.join(',')}`)
     await open(page)

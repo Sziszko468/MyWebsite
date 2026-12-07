@@ -1,6 +1,7 @@
 import type { AppContext } from '../../context.ts'
 import { json } from '../../http/reply.ts'
 import type { RouteDef } from '../../http/router.ts'
+import { recordSubmission } from '../analytics/collect.ts'
 import { parseFullExperienceRequest, submitFullExperience } from '../shop/fullExperience.ts'
 import { act, parseDecision, viewQuotation, viewRequest } from './customer.ts'
 import { parseQuote, submitQuote } from './service.ts'
@@ -24,6 +25,7 @@ export function quoteRoutes(_app: AppContext): RouteDef[] {
         if (body.form === 'full_experience') {
           const input = parseFullExperienceRequest(body, ctx.app.config.requireConsent)
           const result = submitFullExperience(ctx.app, input, ctx.ipHash)
+          recordSubmission(ctx, 'quote', body.measurement, result)
           ctx.log.info('full experience request received', { duplicate: result.duplicate, answers: Object.keys(input.answers).length })
           return json(
             { reference: result.reference, status: 'received', createdAt: result.createdAt, pricing: result.pricing, statusToken: result.statusToken, confirmationEmail: result.confirmationEmail },
@@ -32,6 +34,7 @@ export function quoteRoutes(_app: AppContext): RouteDef[] {
         }
         const input = parseQuote(body, ctx.app.config.requireConsent)
         const result = submitQuote(ctx.app, input, ctx.ipHash)
+        recordSubmission(ctx, 'quote', body.measurement, result)
         ctx.log.info('quote request received', { duplicate: result.duplicate, items: input.items.length })
         return json(
           { reference: result.reference, status: 'received', createdAt: result.createdAt, pricing: result.pricing, statusToken: result.statusToken, confirmationEmail: result.confirmationEmail },

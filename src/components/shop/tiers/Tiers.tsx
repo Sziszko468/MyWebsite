@@ -60,6 +60,12 @@ export function Tiers({ value, onChange }: TiersProps) {
     compareRef.current?.scrollIntoView({ block: 'start' })
   }
 
+  /** A package chosen in the comparison itself: reported (an id) when measurement is on, which is not a request for it. */
+  const compared = (id: PackageId) => {
+    if (id !== value) track('comparison_used', { plan: id })
+    onChange(id)
+  }
+
   return (
     <Section id="packages" tone={shopTone('packages')} slant labelledBy={titleId}>
       <Container size="wide">
@@ -68,7 +74,7 @@ export function Tiers({ value, onChange }: TiersProps) {
         </Reveal>
 
         <div className={styles.tiers} data-layout={wide ? 'table' : 'phone'} id="compare" ref={compareRef}>
-          {wide ? <TierTable value={value} onChange={onChange} /> : <TierMobile value={value} onChange={onChange} />}
+          {wide ? <TierTable value={value} onChange={compared} /> : <TierMobile value={value} onChange={compared} />}
         </div>
 
         <PackageFinder value={value} onChoose={choose} />

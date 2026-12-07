@@ -4,7 +4,8 @@
 //        [--sizes=1440x900,1024x768,768x1024,390x844,320x640] [--themes=dark,light] [--langs=en,hu,nl] [--sections=executive,financial,...] [--out=report.json]
 //
 // It needs a FRESH scratch backend (throw-away database) that serves the built administration, filled with clearly labelled SYNTHETIC rows (tools/audit/seed-analytics.mjs): the screen
-// has to show real figures, charts, tables and alerts to be checked. The audit never touches a real database. Per view it checks:
+// has to show real figures, charts, tables and alerts to be checked. The four visitor sections (PROMPT 39) need visits as well: start that backend with ANALYTICS_COLLECTION=true
+// and add SYNTHETIC ones with tools/audit/seed-growth.mjs. The audit never touches a real database. Per view it checks:
 //   - layout: sideways scrolling, elements outside the viewport, controls under 24x24 px (WCAG 2.5.8), controls with no accessible name, exactly one h1;
 //   - accessibility: axe-core (WCAG 2.0/2.1/2.2 A and AA, best practice) with the page's real Content-Security-Policy;
 //   - content: the section drew figures, every chart has its numbers as a table, no raw key, "undefined", "NaN" or open placeholder is visible, no console error;
@@ -23,7 +24,7 @@ const PASSWORD = arg('password', process.env.ADMIN_PASSWORD || '')
 const SIZES = arg('sizes', '1440x900,1024x768,768x1024,390x844,320x640').split(',').map((s) => s.split('x').map(Number))
 const THEMES = arg('themes', 'dark,light').split(',')
 const LANGS = arg('langs', 'en,hu,nl').split(',')
-const SECTIONS = arg('sections', 'executive,financial,customers,funnel,projects,consultations,communication,ai,alerts').split(',')
+const SECTIONS = arg('sections', 'executive,financial,customers,funnel,projects,consultations,communication,ai,alerts,acquisition,engagement,conversion,insights').split(',')
 const OUT = arg('out', '')
 // An extra query string for every view (PROMPT 32.1), for example `--extra=projectStatus=development`: the notes the project status filter adds are laid out and checked like everything else.
 const EXTRA = arg('extra', '')
@@ -173,8 +174,9 @@ function content(page) {
           emptyChecked += c.emptyNotes.count
           if (c.emptyNotes.without > 0) findings.push({ view, kind: 'content', what: 'a figure empty by definition without a visible reason', ...c.emptyNotes })
           if (/projectStatus=(completed|cancelled)/.test(EXTRA) && section === 'projects' && c.emptyNotes.count === 0) findings.push({ view, kind: 'content', what: 'no figure empty by definition for a status outside active' })
-          // A chart's table opens: the numbers are there for a person who cannot see the picture.
-          const summary = page.locator('[role=tabpanel]:not([hidden]) figure details summary').first()
+          // A chart's table opens: the numbers are there for a person who cannot see the picture. (A figure may also hold an "about these figures" box, PROMPT 39: open
+          // the one that holds the table.)
+          const summary = page.locator('[role=tabpanel]:not([hidden]) figure details:has(table) > summary').first()
           if (await summary.count()) {
             await summary.click().catch(() => {})
             const open = await page.locator('[role=tabpanel]:not([hidden]) figure details[open] table').count()

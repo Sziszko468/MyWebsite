@@ -17,6 +17,7 @@ export function registerProvider(provider: AnalyticsProvider): void {
 }
 
 export const hasProviders = (): boolean => providers.size > 0
+export const hasProvider = (id: string): boolean => providers.has(id)
 
 /** For tests. */
 export function clearProviders(): void {

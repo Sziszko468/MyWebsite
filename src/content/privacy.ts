@@ -20,6 +20,8 @@ export interface StoredItem {
   purpose: Trilingual
   /** Listed only when the site measures visits, because only then does it exist. */
   onlyWithMeasurement?: boolean
+  /** Listed only when the site measures with its own collector (analytics/firstParty.ts). */
+  onlyWithOwnMeasurement?: boolean
 }
 
 /**
@@ -118,7 +120,36 @@ export const storedItems: readonly StoredItem[] = [
       'Je antwoord over meten (ja of nee).',
     ),
   },
+  {
+    name: 'cc-visit-v1',
+    where: 'sessionStorage',
+    onlyWithMeasurement: true,
+    onlyWithOwnMeasurement: true,
+    purpose: tri(
+      'Csak hozzájárulás után: a látogatás véletlen azonosítója ezen a lapon, az első megnyitott oldal, a kampányjelölés (ha a címben volt) és a hivatkozó oldal neve, valamint hogy jártál-e már itt korábban. A lap bezárásáig marad meg.',
+      'Only after you agree: a random id for this visit in this tab, the first page opened, the campaign label (if the address had one) and the referring site’s name, and whether you have been here before. It lasts until the tab is closed.',
+      'Alleen nadat je toestemt: een willekeurig id voor dit bezoek in dit tabblad, de eerst geopende pagina, het campagnelabel (als het adres er een had), de naam van de verwijzende site en of je hier al eerder was. Het blijft tot je het tabblad sluit.',
+    ),
+  },
+  {
+    name: 'cc-measure-v1',
+    where: 'localStorage',
+    onlyWithMeasurement: true,
+    onlyWithOwnMeasurement: true,
+    purpose: tri(
+      'Csak hozzájárulás után: mikor egyeztél bele először, mikor jártál itt utoljára, és hogyan érkeztél először. Név és azonosító nincs benne. Ha visszavonod a hozzájárulást, törlődik.',
+      'Only after you agree: when you first agreed, when you were last here, and how you first arrived. It holds no name and no identifier. Taking your agreement back deletes it.',
+      'Alleen nadat je toestemt: wanneer je voor het eerst toestemde, wanneer je hier voor het laatst was en hoe je voor het eerst binnenkwam. Er staan geen naam en geen identificatie in. Trek je je toestemming in, dan wordt het verwijderd.',
+    ),
+  },
 ]
+
+/** True of either destination: nothing is measured without consent, and the browser's own refusal is honoured. */
+const consentOnly = tri(
+  'Csak a hozzájárulásoddal mér. Ha a böngésződ Global Privacy Control vagy Do Not Track jelzést küld, az oldal nem is kérdez, és nem mér. A választásodat a lap alján, a „Mérési beállítások” gombbal bármikor megváltoztathatod.',
+  'It measures only with your consent. If your browser sends a Global Privacy Control or Do Not Track signal, the site does not even ask and does not measure. You can change your choice at any time with the “Measurement settings” button at the bottom of the page.',
+  'Het meet alleen met je toestemming. Stuurt je browser een Global Privacy Control- of Do Not Track-signaal, dan vraagt de site het niet eens en meet hij niet. Je kunt je keuze altijd wijzigen met de knop ‘Meetinstellingen’ onderaan de pagina.',
+)
 
 export const privacyText = {
   title: tri('Adatvédelem és sütik', 'Privacy and cookies', 'Privacy en cookies'),
@@ -402,11 +433,31 @@ export const privacyText = {
         'What you type into a form, a project description, a recording, the secret part of your booking link or any identifier is never included. The receiving server sees the request’s IP address, as with any request; the site does not put it in the event.',
         'Wat je in een formulier typt, een projectomschrijving, een opname, het geheime deel van de link naar je afspraak of een identificatie wordt nooit meegestuurd. De ontvangende server ziet, zoals bij elk verzoek, het IP-adres; de site zet dat niet in de gebeurtenis.',
       ),
+      consentOnly,
+    ],
+    // The site's own collector (PROMPT 39, analytics/firstParty.ts and server/src/modules/analytics): each sentence is what that code does.
+    own: [
       tri(
-        'Csak a hozzájárulásoddal mér. Ha a böngésződ Global Privacy Control vagy Do Not Track jelzést küld, az oldal nem is kérdez, és nem mér. A választásodat a lap alján, a „Mérési beállítások” gombbal bármikor megváltoztathatod.',
-        'It measures only with your consent. If your browser sends a Global Privacy Control or Do Not Track signal, the site does not even ask and does not measure. You can change your choice at any time with the “Measurement settings” button at the bottom of the page.',
-        'Het meet alleen met je toestemming. Stuurt je browser een Global Privacy Control- of Do Not Track-signaal, dan vraagt de site het niet eens en meet hij niet. Je kunt je keuze altijd wijzigen met de knop ‘Meetinstellingen’ onderaan de pagina.',
+        'Az oldal a saját szerverén gyűjti, hogy a látogatók mit nyitnak meg, és meddig jutnak el: melyik oldalakat, szolgáltatásokat, csomagokat, projekteket és Lab-élményeket nézik meg, melyik fő gombokat és kapcsolatfelvételi linkeket használják, elkezdenek-e egy űrlapot, és beküldenek-e egy ajánlatkérést, üzenetet vagy foglalást. Külső mérőszolgáltatás nincs benne.',
+        'The site records on its own server what visitors open and how far they get: which pages, services, packages, projects and Lab experiences they look at, which main buttons and contact links they use, whether they start a form, and whether a quote request, a message or a booking is sent. No outside measurement service is involved.',
+        'De site legt op zijn eigen server vast wat bezoekers openen en hoe ver ze komen: welke pagina’s, diensten, pakketten, projecten en Lab-ervaringen ze bekijken, welke hoofdknoppen en links om contact op te nemen ze gebruiken, of ze een formulier beginnen en of er een offerteaanvraag, bericht of afspraak wordt verstuurd. Er is geen externe meetdienst bij betrokken.',
       ),
+      tri(
+        'Egy látogatás eseményeit egy véletlen azonosító köti össze, amely csak ehhez a böngészőlaphoz tartozik. Név, e-mail-cím, hálózati cím és az, amit beírsz, sosem kerül bele, az időpontok pedig órára kerekítve tárolódnak.',
+        'The events of one visit are held together by a random id that belongs to this browser tab only. No name, email address or network address, and nothing you type, is ever part of them, and times are kept rounded to the hour.',
+        'De gebeurtenissen van één bezoek worden bij elkaar gehouden door een willekeurig id dat alleen bij dit tabblad hoort. Er zit nooit een naam, e-mailadres of netwerkadres in en niets wat je typt, en tijden worden afgerond op het uur bewaard.',
+      ),
+      tri(
+        'Ha egy hirdetés vagy link címe kampányjelölést tartalmaz, vagy másik oldalról érkezel, az oldal ezt a jelölést és a hivatkozó oldal nevét (a teljes címet nem) feljegyzi. Ha ajánlatot kérsz, üzenetet küldesz vagy foglalsz, ezt az érkezési adatot a kéréseddel együtt tárolja, de a látogatás többi adatával nem köti össze.',
+        'If an advert or link carries a campaign label in its address, or you come from another site, the site notes that label and the referring site’s name (not the full address). If you ask for a quote, send a message or book, it stores how you arrived together with your request, without linking it to the rest of the visit.',
+        'Heeft een advertentie of link een campagnelabel in het adres, of kom je van een andere site, dan noteert de site dat label en de naam van de verwijzende site (niet het volledige adres). Vraag je een offerte aan, stuur je een bericht of plan je een afspraak, dan bewaart hij hoe je binnenkwam bij je aanvraag, zonder dit aan de rest van het bezoek te koppelen.',
+      ),
+      tri(
+        'Nem mér, ha be vagy jelentkezve (ügyfélként vagy az oldal kezelőjeként), és a saját oldalaidon (ajánlat, kérés, foglalás, ügyfélportál) sem. A mérési adatokat a tulajdonos által beállított ideig őrzi, utána törli; a kéréshez kötött érkezési adat a kéréssel együtt, de legkésőbb ennek az időnek a végén törlődik. Ha az oldal automatikus adatbázis-mentést használ, a mentések a saját lejáratukig még tartalmazhatják.',
+        'Nothing is measured while you are signed in (as a customer or as the site’s manager), nor on your own pages (a quote, a request, a booking, the client portal). Measurement data is kept for the period the owner sets and then deleted; how you arrived, stored with a request, goes with the request, and at the latest at the end of that period. If the site uses automatic database backups, copies can still hold it until they expire.',
+        'Er wordt niets gemeten zolang je ingelogd bent (als klant of als beheerder van de site), en ook niet op je eigen pagina’s (een offerte, een aanvraag, een afspraak, het klantportaal). Meetgegevens worden bewaard zolang de eigenaar heeft ingesteld en daarna verwijderd; hoe je binnenkwam, bewaard bij een aanvraag, verdwijnt met de aanvraag en uiterlijk aan het einde van die periode. Gebruikt de site automatische back-ups van de database, dan kunnen kopieën het tot hun verval nog bevatten.',
+      ),
+      consentOnly,
     ],
   },
   choices: {

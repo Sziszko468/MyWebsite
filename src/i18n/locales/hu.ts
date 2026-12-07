@@ -464,6 +464,7 @@ export const hu = {
     region: 'Mérés és adatvédelem',
     title: 'Mérhetjük, mi működik az oldalon?',
     text: 'Névtelen eseményeket küldenénk, például hogy melyik oldalt nyitották meg. Nem tartalmaznak személyes adatot, és soha nem küldjük el, amit beírsz egy űrlapba.',
+    textOwn: 'Az oldal saját szerverén számolnánk, mit nyitnak meg a látogatók, és meddig jutnak el: a látogatásodhoz tartozó véletlen azonosítóval, és ha egy kampány linkjéről érkeztél, a kampány nevével. Amit egy űrlapba beírsz, sosem kerül bele.',
     accept: 'Elfogadom',
     decline: 'Nem, köszönöm',
     details: 'Részletek az adatvédelmi tájékoztatóban',

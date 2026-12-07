@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { measurementFor } from '../../../analytics/firstParty'
 import { track } from '../../../analytics/tracker'
 import { quoteConfig } from '../../../config/quote'
 import { siteConfig } from '../../../config/site'
 import { useCatalogVersion } from '../../../content/liveCatalog'
 import { fullExperience as offer } from '../../../content/shop/fullExperience'
 import { createTransport } from '../../../forms/submit'
+import { useFormStart } from '../../../forms/useFormStart'
 import { useI18n } from '../../../i18n/useI18n'
 import { LANGUAGES } from '../../../i18n/config'
 import {
@@ -55,6 +57,7 @@ export function FullExperienceConfigurator() {
   const steps = stepsOf(offer)
 
   const transport = useMemo(() => createTransport<FullExperienceRequest>(quoteConfig.endpoint), [])
+  const start = useFormStart('full-experience')
   const { phase, sending, submit, reset, panelRef, sentRef } = useSubmission(transport)
   const [draft, setDraft] = useState<Draft>(() => emptyDraft(lang))
   const [step, setStep] = useState<StepKey>(steps[0])
@@ -115,7 +118,7 @@ export function FullExperienceConfigurator() {
       return
     }
     const rows = summaryRows(offer, draft, lang, { skipped: c.reviewSkipped, description: c.summaryDescription, contact: c.summaryContact, heading: c.summaryHeading })
-    await submit(toRequest(draft, offer, lang), () => {
+    await submit({ ...toRequest(draft, offer, lang), ...measurementFor(quoteConfig.endpoint) }, () => {
       setSentRows(rows)
       // No cart lines (`items: 0`), and its own form id so the counts tell the two apart (a count, never what was answered).
       track('quote_request_submitted', { form: 'full-experience', items: 0 })
@@ -189,7 +192,7 @@ export function FullExperienceConfigurator() {
         </div>
       </div>
 
-      <form ref={formRef} noValidate onSubmit={onSubmit} aria-busy={sending || undefined}>
+      <form ref={formRef} noValidate onSubmit={onSubmit} onInputCapture={start} onChangeCapture={start} aria-busy={sending || undefined}>
         <h2 ref={headingRef} tabIndex={-1} className={styles.stepTitle}>
           {question ? question.title[lang] : current === 'description' ? c.descriptionTitle : c.contactTitle}
         </h2>

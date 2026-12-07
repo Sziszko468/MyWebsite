@@ -3,6 +3,7 @@ import type { AppContext } from '../../context.ts'
 import { notFound, validationFailed } from '../../http/errors.ts'
 import { json } from '../../http/reply.ts'
 import type { RouteDef } from '../../http/router.ts'
+import { recordSubmission } from '../analytics/collect.ts'
 import { actOnBooking, bookingDetail, configuration, listBookings, proposalDays, saveBookingSettings, saveHours, saveType } from './admin.ts'
 import { act, daysForReschedule, parseAction, viewBooking } from './customer.ts'
 import { publicConfig } from './public.ts'
@@ -57,8 +58,10 @@ export function bookingRoutes(_app: AppContext): RouteDef[] {
       limit: 'booking',
       handler: async (ctx) => {
         const header = ctx.req.headers['idempotency-key']
-        const input = parseBooking(await ctx.json(), ctx.app.config.requireConsent, typeof header === 'string' ? header : null)
+        const body = await ctx.json()
+        const input = parseBooking(body, ctx.app.config.requireConsent, typeof header === 'string' ? header : null)
         const receipt = createBooking(ctx.app, input, ctx.ipHash)
+        recordSubmission(ctx, 'booking', body.measurement, receipt)
         // No name, address or text in the log: only what kind of thing happened.
         ctx.log.info('booking received', { status: receipt.status, duplicate: receipt.duplicate })
         return json(receipt, { status: receipt.duplicate ? 200 : 201 })
