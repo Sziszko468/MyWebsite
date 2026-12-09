@@ -7,7 +7,7 @@ verification only**: throw-away databases, the `file` e-mail provider, no deploy
 
 | Command | Result |
 | --- | --- |
-| `npx vitest run` (the whole suite, alone) | **193 files, 4259 / 4259 passed** (after TASK 44.1; 4253 after TASK 44, 4229 after TASK 43, 4213 after PROMPT 42, 4205 after PROMPT 41.1, 4201 after PROMPT 41; PROMPT 40 ended at 190 files, 4130 tests) |
+| `npx vitest run` (the whole suite, alone) | **194 files, 4291 / 4291 passed** (after TASK 45; 4259 after TASK 44.1, 4253 after TASK 44, 4229 after TASK 43, 4213 after PROMPT 42, 4205 after PROMPT 41.1, 4201 after PROMPT 41; PROMPT 40 ended at 190 files, 4130 tests) |
 | `npx vitest run server/test/automationCenter.test.ts` | 67 / 67 (39 + four of PROMPT 41.1 + eight of PROMPT 42 + sixteen of TASK 43, below) — the registry (closed list, effects per class, nothing that must never be automated, strict settings, canonical configuration hash, lifecycle moves), schedules (daily / weekly in the business time zone across summer time, latest slot, missed slots counted), what a run may keep (redaction), the API (administrators only, strict drafts, one run per idempotency key, preview without counting, stale-version refusal, pause / resume / switch off / cancel, append-only history, one run at a time and interrupted runs, no recursion, time limit, pause after three failures, lost role or disabled owner, approval bound to version and configuration, paging and filters, the analytics counts), the analytics before the first automation, scheduled evaluation (once per slot, nothing before switching on, at most two attempts, editor refused, audit line), the proposal type with PROMPT 33 switched on, migration 0021 on an existing and a fresh database |
 | `npx vitest run server/test/automationLock.test.ts` | 30 / 30 (24 of TASK 44 and six of TASK 44.1, below) — the evaluation lock across processes: two independent contexts on one database file, two full servers on one file, a real second process (`cli.ts maintenance`), migration 0023 on an existing and a fresh database |
 | `npx vitest run src/admin/automationCenter` | 31 / 31 — every server code (types, states, run results, reasons, event kinds, permissions, field errors) has its words in HU / EN / NL, the three dictionaries have the same keys and placeholders, no Hungarian or Dutch text left in English, schedule / duration / value words in the screen's language, safe links only inside the administration, no text written into the JSX, the navigation item and routes, the analytics section's words and permission |
@@ -150,6 +150,45 @@ Now the run update's affected-row count decides: only when exactly one row chang
 - No test reaches the budget of 20 runs with interrupted runs in it; the sum that includes them is covered by reading the code only.
 - Tested with two application contexts on one file and a test clock, not with a real suspended operating-system process.
 
+## TASK 45: security and permissions audit
+
+A security-focused review of every route, service, the registry, the approval, the run pipeline, the lock, the audit log, the redaction and the screens. Each suspected weakness was
+first reproduced with a throw-away probe test; only reproduced ones were fixed. Seven were real (none critical or high); the rest of what was checked behaved correctly and was left
+alone (the verified protections are listed in `SECURITY.md`).
+
+| # | Severity | Where | What was wrong | Fix |
+| --- | --- | --- | --- | --- |
+| 1 | Medium | `admin/dashboard.ts`, `system/activity.ts` | The dashboard's recent-activity feed (readable with `requests:read`) listed every audit line, including `automation.*` lines (references of automations, versions, states) that an editor cannot open in the Automation Center | The feed leaves the Automation Center's lines out for a role without `system:read` |
+| 2 | Low–Medium | `automation/engine.ts`, `checks.ts` | The proposal type read the actor's rights once at the start of a run; if the role or account was changed while it was creating proposals, it went on creating them | The check asks again before each proposal and stops (`permission_lost` / `permissionLost: true`) |
+| 3 | Low | `automation/lifecycle.ts` | Renaming an approved automation (label only) changed its version but dropped the approval's version: every run was skipped with `approval_not_valid` | A valid approval moves to the new version when the fingerprint is unchanged (the label is not part of it) |
+| 4 | Low | `automation/engine.ts` | `evaluateDue` checked no right when called with a person (only the route did) | `requireManager` at the start when a person asks |
+| 5 | Low | `automation/lifecycle.ts`, `registry.ts`, `routes.ts` | Input strictness: a `type` that is not a string (`['overdue_tasks']`) was accepted by string coercion; inherited names (`constructor`, `toString`) counted as parameters; `__proto__` passed the unknown-key check | The type must be a string; parameters are checked with `Object.hasOwn`; keys are read with `Object.fromEntries` |
+| 6 | Low | `automation/routes.ts` | `from` / `to` filters such as `2026-02-31` passed the shape check and ended in a `500` | A real calendar day is required (`422`) |
+| 7 | Low | `automation/routes.ts` (run route) | A run request by a role without the right answered `404` for an unknown reference and `403` for a known one (existence oracle); the other routes already answered `403` for both | The right is checked before the automation is looked up |
+
+Found while testing and also fixed: a run of a type that the registry no longer has showed what it found to every `system:read` holder (now hidden, as a run of a type the role may not
+read).
+
+| Check | Result |
+| --- | --- |
+| `npx vitest run server/test/automationSecurity.test.ts` (new, 32 tests, injected clocks, no sleeps) | 32 / 32. Covers: every registered route (visitor `401`, editor `403`, nothing changed), CSRF / origin / content type / size / URL length, a demoted or switched-off administrator with the same cookie, direct service calls without a right, invalid and forbidden types, unknown and inherited keys, bounds, paging and filters, identifier shapes, approval binding, invalidation and the label-only carry rule, approve-versus-edit races (a competing edit committed between the review and the approval), disable / re-enable, permission loss while a run is going, preview and simulation isolation for every type (every table compared), audit and history protection (no route changes them; no source file updates or deletes), redaction (a check that returns names, addresses, free text or a secret; an exception message with a secret), the data-permission separation, a retired type, and the dashboard feed |
+| `npx vitest run server/test/automationCenter.test.ts`, `automationLock.test.ts` (unchanged files) | 67 / 67 and 30 / 30 |
+| Mutation check (scratch script: 23 deliberate faults in `engine.ts`, `checks.ts`, `lifecycle.ts`, `registry.ts`, `routes.ts`, `views.ts`, `dashboard.ts` and `activity.ts`, plus the whole of those eight files as they were before TASK 45; each run of the three test files above; files restored and compared byte for byte) | In the first run 20 of 21 killed; **one survived** (a run keeping what the check returned instead of what redaction allows), which showed that no test went through the engine with a leaking check. A test was added (redaction through the engine) and that mutant, with the three faults added for the later tests (retired type shown, data permission not required to manage a type, run detail shown to a role without the data permission), was killed in a second run: **4 of 4**. The other 20 were not run again against the added tests (the sources were identical; the tests only grew) |
+| `npx tsc -b` | exit 0 |
+| `npx oxlint` | exit 0, no finding (the first run warned about two imprecise number literals in the new test; removed, and the file's 32 tests re-run) |
+| `npm run i18n` | OK — 0 errors, 0 warnings; Hunspell HU / EN / NL: 0 words not found. No screen text was changed in TASK 45 |
+| Spelling of the Automation Center's own dictionary (scratch script) | 28 findings, exit 1 — the same 28 that were there before (Dutch compounds and Hungarian forms the dictionaries do not know); none new |
+| `npm run build` (API build for the scratch server, then the plain build) | exit 0; 130 pages prerendered |
+| `npm run check:seo` | OK — 131 files, 100 indexable, 31 noindex |
+| `npx vitest run` (whole suite, alone) | 194 files, **4291 / 4291** (4259 before: the 32 new tests); no flaky failure this time |
+| `tools/e2e/automation-center-journey.cjs` (scratch backend) | 24 / 24; no error in the server log |
+| `tools/audit/audit-automation-center.cjs` (480 views: 16 pages, 3 widths, light and dark, 3 languages, with axe) | 0 findings |
+| Real-browser check (scratch script, Chrome, HU / EN / NL): an editor opens the Automation Center and every sub-page (including a hand-typed address of an existing automation, `/new`, `/edit` and a run) | The screen says that the role may not do this, in all three languages, shows nothing of the automations and offers no control but "Try again". 9 requests built by hand from the editor's own page (cookie and CSRF token included: read, list, create, edit, activate, approve, run, evaluate, unknown reference) were all `403`; a change without the CSRF token `403`; the dashboard feed had no `automation.*` line; the database was unchanged (row counts before and after). For an administrator a cancelled automation offers no action in the three languages, a live one has its controls |
+
+What these checks do **not** show is under "Remaining limitations" in `SECURITY.md` (self-approval is allowed; rights are read at the start of a run and before each proposal, not
+continuously; a narrow cross-process window between reading an automation and inserting its run; unauthorized attempts are not written to the audit log; `audit_log` has no database
+trigger).
+
 ## Defects found and fixed during verification
 
 | Found by | Defect | Fix |
@@ -170,3 +209,7 @@ Now the run update's affected-row count decides: only when exactly one row chang
 * No real e-mail, no Anthropic call (the proposal type writes its proposal by code), no external service.
 * Only Chrome (Chromium via Playwright); no Safari, Firefox, physical phone or screen reader.
 * The Hungarian and Dutch words were spell-checked, not read by a native speaker.
+* TASK 45: no real attacker, penetration test or external review; the audit is a code review with reproducing tests. No production database, no production configuration, no real
+  Anthropic call, no real e-mail. The cross-process behaviour was tested with two application contexts on one database file and a test clock (and a real second process for the
+  evaluation lock in TASK 44), not with a real suspended operating-system process. Rights lost during a read-only run (at most five seconds) are not re-checked inside the check.
+  The 20 mutants of the first mutation run were not run again after the last tests were added (the sources were identical and the tests only grew).

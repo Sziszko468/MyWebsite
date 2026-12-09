@@ -47,7 +47,7 @@ database that has it; going back means restoring the backup taken before the upg
 ## The run pipeline
 
 1. `runAutomation(app, automationId, request)`: an existing run with the same idempotency key is returned as it is.
-2. Refusals are stored as **skipped** runs with a reason: a run inside a run (`nested_run`), an unknown type, a cancelled, paused, disabled or not active automation (real runs),
+2. The account a run acts for is read from the database here (a manual run: the person who asked; a scheduled run: the automation's owner), not taken from the caller. Refusals are stored as **skipped** runs with a reason: a run inside a run (`nested_run`), an unknown type, a cancelled, paused, disabled or not active automation (real runs),
    an approval that no longer matches (`approval_not_valid`), an owner who no longer exists or lost a permission (`owner_missing`, `permission_lost`), the AI automation switch off
    (`ai_automation_off`, real runs of the proposal type).
 3. A `running` row is inserted (the unique index stops a second concurrent run: `409 already_running`; an evaluation checks first and defers the busy automation instead of failing).
@@ -68,7 +68,7 @@ database that has it; going back means restoring the backup taken before the upg
 | `POST /evaluate` | "Check what is due now" |
 | `GET /runs`, `GET /runs/:reference` | runs (status, type, trigger, from, to, automation, reference search, page) and one run |
 
-Reading needs `system:read`; every change needs `system:write`, and the type's own data permission where it applies.
+Reading needs `system:read`; every change needs `system:write`, and the type's own data permission where it applies. The right to manage is checked before an automation is looked up, and the services (`lifecycle.ts`, `evaluateDue`) check it themselves, so the route is not the only protection. Bodies and filters are strict: an unknown key (also `__proto__` and the names every object inherits), a type that is not a string, a number out of bounds, an idempotency key outside 16 to 80 `A-Za-z0-9_-` characters, or a day that is not on the calendar is refused with `422`. The security architecture, the permission model and what remains open are in `SECURITY.md`.
 
 ## The screens
 

@@ -5,7 +5,7 @@ import { can } from '../auth/permissions.ts'
 import { businessZone } from '../analytics/service.ts'
 import { CHECKS, LAST_EVALUATION, type CheckCtx } from './checks.ts'
 import { acquireEvaluationLock, holdsEvaluationLock, releaseEvaluationLock, renewEvaluationLock } from './lock.ts'
-import { isApprovalValid, pauseAfterFailures } from './lifecycle.ts'
+import { isApprovalValid, pauseAfterFailures, requireManager } from './lifecycle.ts'
 import { redact, type CheckResult } from './redact.ts'
 import { findType, type AutomationType } from './registry.ts'
 import { latestSlot, slotsBetween, type Schedule } from './schedule.ts'
@@ -51,6 +51,12 @@ export interface RunRequest {
 
 interface Actor {
   session: SessionInfo
+}
+
+/** Whether the account a run acts for may still do it, read from the database now: it can change while a check goes on (another process), so a check that makes changes asks again before each one. */
+const stillPermitted = (app: AppContext, userId: string, type: AutomationType): boolean => {
+  const user = app.db.get<{ role: 'admin' | 'editor'; status: string }>('SELECT role, status FROM admin_users WHERE id = ?', [userId])
+  return user !== undefined && user.status === 'active' && can(user.role, 'system:write') && can(user.role, type.permission)
 }
 
 /** The administrator a run acts for, as stored now: an active account whose role may manage automations and read the type's data. */
@@ -131,6 +137,7 @@ export function runAutomation(app: AppContext, automationId: string, request: Ru
     params: parseParams(row),
     simulated: request.simulated,
     automationRef: row.reference,
+    stillPermitted: () => stillPermitted(app, actor.session.userId, type),
     checkTime: () => {
       if (performance.now() - startedMs > TIME_LIMIT_MS) throw new TimeLimit()
     },
@@ -358,6 +365,9 @@ function evaluateOne(app: AppContext, row: AutomationRow, now: Date, zone: strin
  * and the last-checked time is left alone. It always releases only its own lock, also when it throws.
  */
 export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation {
+  // An evaluation asked for by a person is theirs to ask for only with the right to manage automations: the route checks it, and so does the service, so no other caller can start the runs of
+  // every due automation without it. (The server's own evaluation, the daily maintenance, passes null.) Each run still acts as its automation's owner, whose rights are read again at its start.
+  if (by) requireManager(by)
   const token = acquireEvaluationLock(app)
   if (token === null) throw new HttpError(409, 'conflict', 'Automations are being evaluated right now.', { details: { reason: 'already_evaluating' } })
   try {

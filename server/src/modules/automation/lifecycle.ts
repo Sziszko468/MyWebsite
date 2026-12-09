@@ -54,7 +54,9 @@ export interface Config {
 /** The whole configuration, checked strictly against the registry: an unknown type, key or value is refused with the field it is about. */
 export function readConfig(input: ConfigInput, fixedType?: string): Config {
   const errors: FieldErrors = {}
-  const type = findType(String(fixedType ?? input.type))
+  // The type is a string that names a type of the registry, and nothing that merely reads like one when turned into text (a list with one name in it).
+  const named = fixedType ?? input.type
+  const type = typeof named === 'string' ? findType(named) : undefined
   if (!type) throw validationFailed({ type: 'invalid' })
   let label: string | null = null
   if (input.label !== undefined && input.label !== null && input.label !== '') {
@@ -78,7 +80,7 @@ export function readConfig(input: ConfigInput, fixedType?: string): Config {
 const hashOf = (config: Config) => configHashOf({ type: config.type.id, params: config.params, schedule: { kind: config.schedule.kind, time: config.schedule.time, weekday: config.schedule.weekday } })
 
 export function createAutomation(app: AppContext, session: SessionInfo, input: ConfigInput): AutomationRow {
-  const probe = findType(String(input.type))
+  const probe = typeof input.type === 'string' ? findType(input.type) : undefined
   requireManager(session, probe)
   const config = readConfig(input)
   const now = iso(app.clock.now())
@@ -142,11 +144,15 @@ export function editAutomation(app: AppContext, session: SessionInfo, reference:
   const now = iso(app.clock.now())
   const approvalNeeded = needsApproval(type) && hash !== row.config_hash
   const to: Status = approvalNeeded && (row.status === 'active' || row.status === 'paused') ? 'awaiting_approval' : row.status
+  // The label is not part of what an approval approves (the hash covers the type, the parameters and the schedule). An approval that is valid for this version therefore stays valid for the
+  // next one when only the label changes: without this a rename would leave an active automation whose approval no longer counts, that skips every run and cannot be approved again.
+  const carryApproval = hash === row.config_hash && row.approved_hash !== null && approvalValid(row)
   return app.db.transaction(() => {
     const result = app.db.run(
-      `UPDATE automations SET label = ?, params_json = ?, config_hash = ?, schedule_kind = ?, schedule_time = ?, schedule_weekday = ?, version = version + 1, status = ?, pause_reason = CASE WHEN ? = 'paused' THEN pause_reason ELSE NULL END, updated_at = ?
+      `UPDATE automations SET label = ?, params_json = ?, config_hash = ?, schedule_kind = ?, schedule_time = ?, schedule_weekday = ?, version = version + 1,
+          approved_version = CASE WHEN ? = 1 THEN version + 1 ELSE approved_version END, status = ?, pause_reason = CASE WHEN ? = 'paused' THEN pause_reason ELSE NULL END, updated_at = ?
         WHERE id = ? AND version = ? AND status = ?`,
-      [config.label, JSON.stringify(config.params), hash, config.schedule.kind, config.schedule.time, config.schedule.weekday, to, to, now, row.id, row.version, row.status],
+      [config.label, JSON.stringify(config.params), hash, config.schedule.kind, config.schedule.time, config.schedule.weekday, carryApproval ? 1 : 0, to, to, now, row.id, row.version, row.status],
     )
     if (result.changes !== 1) throw changed('state_changed', 'Someone else changed this automation at the same time. Look at it again.')
     const after = getAutomationById(app.db, row.id)!

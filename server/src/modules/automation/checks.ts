@@ -25,6 +25,8 @@ export interface CheckCtx {
   params: Record<string, number | string>
   simulated: boolean
   automationRef: string
+  /** Whether the administrator the run acts for may still do it, read from the database now (not from `actor`, which was read when the run started). A check that makes changes asks again before each one. */
+  stillPermitted: () => boolean
   /** Throws when the run has used its time: called between the steps of a check. */
   checkTime: () => void
 }
@@ -228,9 +230,15 @@ function staleRequestTriage(ctx: CheckCtx): CheckResult {
   const items: Item[] = []
   let refused = 0
   let failed = 0
+  let permissionLost = false
   const action = ACTIONS['quote_request.triage_status']
   for (const row of candidates) {
     ctx.checkTime()
+    // The administrator may have lost the right (another process changed the role or switched the account off) since the run began: nothing more is proposed in their name.
+    if (!ctx.stillPermitted()) {
+      permissionLost = true
+      break
+    }
     try {
       const params = action.parse({ status: 'under_review' })
       const assessed = action.assess(ctx.app, ctx.actor, row.id, params, 'en')
@@ -252,7 +260,8 @@ function staleRequestTriage(ctx: CheckCtx): CheckResult {
       } else failed += 1
     }
   }
-  return { outcome: items.length > 0 ? 'proposals_created' : 'nothing_found', reason: null, items, facts: { candidates: candidates.length, created: items.length, refused, notPossible: failed } }
+  if (permissionLost && items.length === 0) return unavailable('permission_lost', { candidates: candidates.length })
+  return { outcome: items.length > 0 ? 'proposals_created' : 'nothing_found', reason: null, items, facts: { candidates: candidates.length, created: items.length, refused, notPossible: failed, ...(permissionLost ? { permissionLost: true } : {}) } }
 }
 
 export const CHECKS: Readonly<Record<string, (ctx: CheckCtx) => CheckResult>> = {

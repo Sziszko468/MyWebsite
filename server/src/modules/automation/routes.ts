@@ -26,10 +26,17 @@ const HASH = /^[a-f0-9]{64}$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const PAGE_SIZE = 25
 
+/** A real calendar day, written YYYY-MM-DD (not just the shape: 2026-02-31 and 2026-99-99 are not days). */
+const isDay = (value: string): boolean => {
+  if (!DAY.test(value)) return false
+  const at = Date.parse(`${value}T00:00:00Z`)
+  return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === value
+}
+
 function strict(body: unknown, allowed: readonly string[]): Record<string, unknown> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw validationFailed({ body: 'invalid' })
-  const errors: FieldErrors = {}
-  for (const key of Object.keys(body)) if (!allowed.includes(key)) errors[key] = 'unknown'
+  // `Object.fromEntries` defines every key as an own property: assigning `errors['__proto__'] = …` would be ignored and let that key through as if it were allowed.
+  const errors: FieldErrors = Object.fromEntries(Object.keys(body).filter((key) => !allowed.includes(key)).map((key) => [key, 'unknown']))
   if (Object.keys(errors).length > 0) throw validationFailed(errors)
   return body as Record<string, unknown>
 }
@@ -196,6 +203,8 @@ export function automationCenterRoutes(): RouteDef[] {
       'POST',
       `${base}/automations/:reference/run`,
       async (ctx) => {
+        // The right to manage is checked before the automation is looked up: a person without it gets the same answer for a reference that exists and one that does not.
+        requirePermission(ctx.session, 'system:write')
         const row = automationOf(ctx)
         const type = findType(row.type)
         const who = requireManager(ctx.session, type)
@@ -236,8 +245,8 @@ export function automationCenterRoutes(): RouteDef[] {
       if (status !== null && !(RUN_STATUSES as readonly string[]).includes(status)) errors.status = 'invalid'
       if (type !== null && !findType(type)) errors.type = 'invalid'
       if (trigger !== null && trigger !== 'manual' && trigger !== 'schedule') errors.trigger = 'invalid'
-      if (from !== null && !DAY.test(from)) errors.from = 'invalid'
-      if (to !== null && !DAY.test(to)) errors.to = 'invalid'
+      if (from !== null && !isDay(from)) errors.from = 'invalid'
+      if (to !== null && !isDay(to)) errors.to = 'invalid'
       if (automation !== null && !AUTOMATION.test(automation)) errors.automation = 'invalid'
       if (q !== '' && !/^[A-Z0-9-]+$/.test(q)) errors.q = 'invalid'
       if (Object.keys(errors).length > 0) throw validationFailed(errors)
@@ -263,9 +272,9 @@ export function automationCenterRoutes(): RouteDef[] {
       if (!run) throw notFound('The run')
       const automation = ctx.app.db.get<AutomationRow>('SELECT * FROM automations WHERE id = ?', [run.automation_id]) ?? null
       const view = runDetail(run, emailsOf(ctx.app.db), automation)
-      // What the run found is shown only to a role that may read the data behind it.
+      // What the run found is shown only to a role that may read the data behind it. A run of a type the registry no longer has says nothing about whose data it was: it is hidden too.
       const type = findType(run.type)
-      if (type && !can(who.role, type.permission)) return json({ ...view, outcome: null, hidden: true })
+      if (!type || !can(who.role, type.permission)) return json({ ...view, outcome: null, hidden: true })
       return json({ ...view, hidden: false })
     }),
   ]

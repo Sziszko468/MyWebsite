@@ -92,7 +92,8 @@ export function readParams(type: AutomationType, raw: unknown): { ok: true; para
   const input = raw === undefined || raw === null ? {} : raw
   if (typeof input !== 'object' || Array.isArray(input)) return { ok: false, errors: { params: 'invalid' } }
   const params: Record<string, number | string> = {}
-  for (const key of Object.keys(input)) if (!(key in type.params)) errors[`params.${key}`] = 'unknown'
+  // Own keys only: "in" would also accept the names every object inherits (constructor, toString, …) as if they were parameters.
+  for (const key of Object.keys(input)) if (!Object.hasOwn(type.params, key)) errors[`params.${key}`] = 'unknown'
   for (const [key, spec] of Object.entries(type.params)) {
     const value = (input as Record<string, unknown>)[key]
     if (value === undefined) {
