@@ -10,7 +10,7 @@
 | An approved automation runs a changed configuration | The approval is bound to the version and the sha256 fingerprint; any change withdraws it; every run re-checks it. |
 | A run acts with more rights than its owner has now | The owner's account and role are re-read before every run (`owner_missing`, `permission_lost`). |
 | The same press runs twice; two runs at once; a run starts a run | Idempotency key unique per automation; a unique partial index allows one running run; a nesting guard refuses a run inside a run. |
-| A slow or broken check holds the server | 5-second budget checked between steps; at most 20 runs per evaluation; at most 200 scheduled automations looked at; one evaluation at a time; interrupted runs closed as failed and never re-run. |
+| A slow or broken check holds the server | 5-second budget checked between steps; at most 20 runs per evaluation; at most 200 scheduled automations looked at; one evaluation at a time; interrupted runs closed as failed and never re-run; an automation that already has a run going is deferred (nothing written, not a failure) while the others are still looked at. |
 | A failing automation keeps running | Three failed real runs in a row pause it (by the server, recorded); only a person resumes it. |
 | Personal data ends up in the run history | `redact.ts` keeps only codes, counts, public references, dates, severity and administration paths, each in its expected shape; at most 50 items. Failed e-mails are counted per kind, never by address. Provider or exception text is never stored (only a reason code). |
 | A stored path becomes a link elsewhere | The server keeps only administration paths of a fixed shape; the screen checks again before making a link (`safePath`). |

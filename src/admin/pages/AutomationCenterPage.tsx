@@ -106,6 +106,7 @@ function SchedulingPanel({ config, lastEvaluation, onEvaluated }: { config: Cent
         <p role="status">
           {fill(t.scheduling.result, { scheduled: result.scheduled, ran: result.ran, skipped: result.skipped, failed: result.failed, notDue: result.notDue })}
           {result.missedSlots > 0 ? ` ${fill(t.scheduling.missed, { missed: result.missedSlots })}` : ''}
+          {result.deferred > 0 ? ` ${fill(t.scheduling.deferred, { count: result.deferred })}` : ''}
           {result.limited ? ` ${t.scheduling.limited}` : ''}
         </p>
       )}

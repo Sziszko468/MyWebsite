@@ -22,21 +22,22 @@ There is **no scheduler process**. `runMaintenance` runs once a day from `main.t
 
 ## Evaluating a schedule
 
-`evaluateDue` (one at a time per process; a second call gets `409 already_evaluating`):
+`evaluateDue` (one evaluation at a time per process; a second call while one is going gets `409 already_evaluating`. That is about the evaluation as a whole, not about one automation being busy, see step 4):
 
 1. closes runs left `running` for more than 10 minutes as `failed` (`interrupted`); they are never re-run, and a scheduled slot they belonged to is not tried again by any later evaluation;
 2. for each active scheduled automation (at most 200), takes the **latest** slot whose local time has passed, in the business time zone (the booking settings' zone), DST-safe;
 3. skips it when that slot is before `active_since` (switching on does not run a time that was already past), was already completed or skipped, was cut short by a crash (interrupted), or failed twice;
-4. counts earlier missed slots without running them ("{n} earlier times were missed");
-5. runs at most 20 automations per evaluation ("not all due automations were run in one go");
-6. stores the time of the evaluation (`automation.last_evaluation`); an administrator's evaluation writes an audit line.
+4. **defers it** when a run of that automation is going (a manual run, a preview): it is counted as `deferred` ("put off until the next check because a run was still going"), nothing is written for it, so it is neither a failed attempt nor a skipped run, and the automations after it are still looked at. The same applies if another run gets in just after the look (the database refuses a second running run). A deferred slot is looked at again by the next evaluation and runs as its first attempt once the run has finished; if a newer slot has come by then, only the newest runs and the deferred one is counted as missed;
+5. counts earlier missed slots without running them ("{n} earlier times were missed"), for the slots it runs;
+6. runs at most 20 automations per evaluation ("not all due automations were run in one go");
+7. stores the time of the evaluation (`automation.last_evaluation`); an administrator's evaluation writes an audit line. The daily maintenance reports the evaluation as it is (with `deferred`); `failed` there means only that the evaluation itself could not run (another evaluation was going, or an unexpected error).
 
 ## A run
 
 - **Idempotency:** each run has a key unique per automation. "Run now" sends a fresh random key per press (a double click or a retried request is the same run). A scheduled
   run's key is `schedule:<slot>:<attempt>`.
 - **Duplicates and concurrency:** a unique partial index allows one `running` run per automation in the database, whatever process starts it; the second gets
-  `409 already_running`.
+  `409 already_running`. A manual run that meets it gets that answer; an evaluation does not stop for it (see "Evaluating a schedule", step 4).
 - **Recursion:** a run that would start another run is stored as skipped (`nested_run`).
 - **Time limit:** 5 seconds, checked between the steps of a check; over the limit the run fails with `time_limit`. Every query is bounded (`LIMIT`).
 - **Retries:** a failed scheduled slot is tried again at a later evaluation, at most twice in total. A slot whose run was interrupted (the server stopped while it was running) is not a failed attempt to retry: the run may have done part of its work, so the slot is left, and the next slot is a new chance. An interrupted run does not count towards the three failures that pause an automation. A manual run is not retried by the server.

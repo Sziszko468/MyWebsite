@@ -180,6 +180,8 @@ export interface Evaluation {
   skipped: number
   failed: number
   notDue: number
+  /** Due automations left for the next check because a run of theirs was going. */
+  deferred: number
   missedSlots: number
   limited: boolean
 }

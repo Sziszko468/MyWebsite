@@ -187,16 +187,25 @@ export interface Evaluation {
   skipped: number
   failed: number
   notDue: number
+  /** Due automations left for the next evaluation because a run of theirs was going (one run at a time): nothing was written for them, so they are neither failed nor lost. */
+  deferred: number
   missedSlots: number
   limited: boolean
 }
+
+/** Is a run of this automation going now? A preview counts: the database allows one running run per automation. */
+const isRunning = (app: AppContext, automationId: string): boolean => app.db.get("SELECT 1 AS running FROM automation_runs WHERE automation_id = ? AND status = 'running' LIMIT 1", [automationId]) !== undefined
+
+/** The refusal `runAutomation` gives when another run of the same automation is going (not the refusal of a second evaluation, which has its own reason). */
+const isBusy = (error: unknown): boolean => error instanceof HttpError && error.details?.reason === 'already_running'
 
 const scheduleOf = (row: AutomationRow): Schedule => ({ kind: row.schedule_kind, time: row.schedule_time, weekday: row.schedule_weekday })
 
 /**
  * Looks at every active scheduled automation once and runs those whose latest slot has passed and has not been dealt with. Earlier missed slots are counted, not run. A slot that
  * failed is tried again at a later evaluation, at most `MAX_ATTEMPTS_PER_SLOT` times; a slot whose run a crash cut short (interrupted) is not tried again, and that run is not
- * one of the attempts.
+ * one of the attempts. An automation that already has a run going (one at a time) is deferred to the next evaluation, with nothing written for it: the other automations are still
+ * looked at, and the evaluation as a whole is only refused while another evaluation is going.
  */
 export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation {
   if (evaluating) throw new HttpError(409, 'conflict', 'Automations are being evaluated right now.', { details: { reason: 'already_evaluating' } })
@@ -205,7 +214,7 @@ export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation
     recoverInterrupted(app)
     const now = app.clock.now()
     const zone = businessZone(app)
-    const result: Evaluation = { evaluatedAt: iso(now), zone, scheduled: 0, ran: 0, skipped: 0, failed: 0, notDue: 0, missedSlots: 0, limited: false }
+    const result: Evaluation = { evaluatedAt: iso(now), zone, scheduled: 0, ran: 0, skipped: 0, failed: 0, notDue: 0, deferred: 0, missedSlots: 0, limited: false }
     const rows = app.db.all<AutomationRow>("SELECT * FROM automations WHERE status = 'active' AND schedule_kind <> 'none' ORDER BY created_at LIMIT 200")
     result.scheduled = rows.length
     for (const row of rows) {
@@ -225,16 +234,33 @@ export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation
         result.limited = true
         break
       }
+      // One run at a time per automation: while one is going (a manual run, a preview) the slot is left for the next evaluation. Nothing is written for it, so it is neither a failed
+      // attempt nor a lost slot, and the automations after it are still looked at.
+      if (isRunning(app, row.id)) {
+        result.deferred += 1
+        continue
+      }
       const previous = app.db.get<{ slot: string }>("SELECT MAX(slot) AS slot FROM automation_runs WHERE automation_id = ? AND trigger = 'schedule' AND simulated = 0", [row.id])?.slot ?? null
-      if (previous) result.missedSlots += Math.max(0, slotsBetween(scheduleOf(row), previous, slot) - 1)
+      const missed = previous ? Math.max(0, slotsBetween(scheduleOf(row), previous, slot) - 1) : 0
       const attempt = failures + 1
-      const run = runAutomation(app, row.id, { trigger: 'schedule', simulated: false, idempotencyKey: `schedule:${slot}:${attempt}`, slot, attempt, requestedBy: null })
+      let run: RunRow
+      try {
+        run = runAutomation(app, row.id, { trigger: 'schedule', simulated: false, idempotencyKey: `schedule:${slot}:${attempt}`, slot, attempt, requestedBy: null })
+      } catch (error) {
+        // Another run got in between the look above and the start (the database refuses a second one): the same, and the missed times are counted when the slot is run.
+        if (isBusy(error)) {
+          result.deferred += 1
+          continue
+        }
+        throw error
+      }
+      result.missedSlots += missed
       if (run.status === 'completed') result.ran += 1
       else if (run.status === 'failed') result.failed += 1
       else result.skipped += 1
     }
     app.db.run('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by', [LAST_EVALUATION, iso(now), iso(now), by?.userId ?? null])
-    if (by) audit(app, by, 'automation.evaluated', 'automation', null, { ran: result.ran, skipped: result.skipped, failed: result.failed })
+    if (by) audit(app, by, 'automation.evaluated', 'automation', null, { ran: result.ran, skipped: result.skipped, failed: result.failed, deferred: result.deferred })
     return result
   } finally {
     evaluating = false

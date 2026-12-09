@@ -47,7 +47,7 @@ database that has it; going back means restoring the backup taken before the upg
 2. Refusals are stored as **skipped** runs with a reason: a run inside a run (`nested_run`), an unknown type, a cancelled, paused, disabled or not active automation (real runs),
    an approval that no longer matches (`approval_not_valid`), an owner who no longer exists or lost a permission (`owner_missing`, `permission_lost`), the AI automation switch off
    (`ai_automation_off`, real runs of the proposal type).
-3. A `running` row is inserted (the unique index stops a second concurrent run: `409 already_running`).
+3. A `running` row is inserted (the unique index stops a second concurrent run: `409 already_running`; an evaluation checks first and defers the busy automation instead of failing).
 4. The check runs with a 5-second budget checked between its steps; the result is redacted and stored in one statement with the final status.
 5. Real runs update the automation's last run/success and failure counter and write an audit line; three failed real runs in a row pause the automation (`repeated_failures`).
 

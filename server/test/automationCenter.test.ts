@@ -846,6 +846,205 @@ describe('scheduled runs left behind by a crash', () => {
   })
 })
 
+// ---- an evaluation that meets an automation with a run going (PROMPT 42) -----------------------------------------------------------------------
+
+describe('a scheduled slot whose automation already has a run going', () => {
+  let k: AutomationKit
+  const DAILY = { kind: 'daily', time: '08:00' } as const
+  beforeAll(async () => {
+    k = await makeAutomationKit()
+    expect((await k.s.api('/api/admin/booking-settings', { method: 'PUT', body: { timeZone: 'Europe/Budapest', slotStepMinutes: 60, bufferMinutes: 0, minNoticeHours: 12, horizonDays: 365 }, headers: k.work.kit.admin })).status).toBe(200)
+  })
+  afterAll(async () => {
+    await k.close()
+  })
+  afterEach(() => {
+    k.s.db.run("UPDATE automations SET status = 'paused', pause_reason = 'by_admin' WHERE status = 'active'")
+  })
+  const ctx = () => k.s.app.context
+  const slotNow = () => latestSlot({ kind: 'daily', time: '08:00', weekday: null }, k.s.clock.now(), 'Europe/Budapest')!
+  const attemptsOf = (reference: string) => runsOf(k.s, reference).map((run) => [run.trigger, run.attempt, run.status, run.reason])
+  /** A manual run (or a preview) that started a minute ago and is still going (a run older than ten minutes would be taken for a crash's). Returns its id. */
+  function startManualRun(reference: string, preview = false): string {
+    const row = rowOf(k.s, reference)
+    const id = `busy-${key()}`
+    const started = new Date(k.s.clock.now().getTime() - 60_000).toISOString()
+    k.s.db.run(
+      `INSERT INTO automation_runs (id, reference, automation_id, version, config_hash, type, trigger, simulated, slot, attempt, idempotency_key, status, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'manual', ?, NULL, 1, ?, 'running', ?)`,
+      [id, `RUN-B${id.slice(-8).toUpperCase()}`, row.id, row.version, row.config_hash, row.type, preview ? 1 : 0, `manual:${id}`, started],
+    )
+    return id
+  }
+  const finishManualRun = (id: string) => k.s.db.run("UPDATE automation_runs SET status = 'completed', finished_at = ? WHERE id = ?", [k.s.clock.now().toISOString(), id])
+  /** Two automations due at the same time, the first one with a manual run going. The first is looked at first (they are taken in the order they were made). */
+  async function busyPair() {
+    await k.refresh()
+    const busy = await k.active('overdue_tasks', { schedule: DAILY })
+    const other = await k.active('overdue_tasks', { schedule: DAILY })
+    k.s.clock.advance(DAY)
+    const runId = startManualRun(busy.reference)
+    return { busy, other, slot: slotNow(), runId }
+  }
+
+  it('leaves it alone and goes on with the other automations, without failing the evaluation', async () => {
+    const { busy, other, runId } = await busyPair()
+    const before = k.s.db.get<any>('SELECT * FROM automation_runs WHERE id = ?', [runId])
+    const result = evaluateDue(ctx(), null)
+    expect(result).toMatchObject({ scheduled: 2, ran: 1, skipped: 0, failed: 0, notDue: 0, deferred: 1 })
+    // The run that was going is not touched, and nothing is written for the deferred slot: no failed attempt, no skipped run.
+    expect(k.s.db.get<any>('SELECT * FROM automation_runs WHERE id = ?', [runId])).toEqual(before)
+    expect(attemptsOf(busy.reference)).toEqual([['manual', 1, 'running', null]])
+    expect(rowOf(k.s, busy.reference)).toMatchObject({ status: 'active', consecutive_failures: 0, last_run_at: null })
+    // The automation after it was run in the same evaluation, and the evaluation was recorded as done.
+    expect(attemptsOf(other.reference)).toEqual([['schedule', 1, 'completed', null]])
+    expect(k.s.db.get<any>("SELECT value FROM settings WHERE key = 'automation.last_evaluation'").value).toBe(k.s.clock.now().toISOString())
+    // Looked at again while the run is still going: the same, and still nothing written.
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, failed: 0, notDue: 1, deferred: 1 })
+    expect(attemptsOf(busy.reference)).toEqual([['manual', 1, 'running', null]])
+    expect(attemptsOf(other.reference)).toHaveLength(1)
+  })
+
+  it('runs the deferred slot at a later evaluation, once the run has finished, as its first attempt', async () => {
+    const { busy, slot, runId } = await busyPair()
+    expect(evaluateDue(ctx(), null)).toMatchObject({ deferred: 1 })
+    finishManualRun(runId)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ scheduled: 2, ran: 1, failed: 0, deferred: 0, notDue: 1 })
+    expect(attemptsOf(busy.reference)).toEqual([
+      ['manual', 1, 'completed', null],
+      ['schedule', 1, 'completed', null],
+    ])
+    expect(runsOf(k.s, busy.reference)[1]).toMatchObject({ slot, idempotency_key: `schedule:${slot}:1` })
+    expect(rowOf(k.s, busy.reference).consecutive_failures).toBe(0)
+    // Done once, as any slot.
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, deferred: 0, notDue: 2 })
+    expect(runsOf(k.s, busy.reference)).toHaveLength(2)
+  })
+
+  it('defers while a preview is going too', async () => {
+    await k.refresh()
+    const on = await k.active('overdue_tasks', { schedule: DAILY })
+    k.s.clock.advance(DAY)
+    const previewId = startManualRun(on.reference, true)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ scheduled: 1, ran: 0, failed: 0, deferred: 1 })
+    expect(runsOf(k.s, on.reference)).toHaveLength(1)
+    finishManualRun(previewId)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 1, deferred: 0 })
+    expect(attemptsOf(on.reference)).toEqual([
+      ['manual', 1, 'completed', null],
+      ['schedule', 1, 'completed', null],
+    ])
+  })
+
+  it('defers before anything else is checked: a slot that would be skipped for another reason is not used up while the run goes', async () => {
+    await k.refresh()
+    const on = await k.active('overdue_tasks', { schedule: DAILY })
+    const owner = rowOf(k.s, on.reference).owner_id
+    k.s.clock.advance(DAY)
+    const runId = startManualRun(on.reference)
+    // The administrator it acts for can no longer be used: a run now would be stored as skipped (owner_missing), and that would settle the slot.
+    k.s.db.run("UPDATE admin_users SET status = 'disabled' WHERE id = ?", [owner])
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, skipped: 0, failed: 0, deferred: 1 })
+    expect(attemptsOf(on.reference)).toEqual([['manual', 1, 'running', null]])
+    // Once the run has finished and the account is back, the slot is still there.
+    finishManualRun(runId)
+    k.s.db.run("UPDATE admin_users SET status = 'active' WHERE id = ?", [owner])
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 1, skipped: 0, deferred: 0 })
+    expect(attemptsOf(on.reference)).toEqual([
+      ['manual', 1, 'completed', null],
+      ['schedule', 1, 'completed', null],
+    ])
+  })
+
+  it('does not use up an attempt: a genuine failure afterwards is still retried once, and no more', async () => {
+    await k.refresh()
+    const busy = await k.active('overdue_tasks', { schedule: DAILY })
+    k.s.clock.advance(DAY)
+    const runId = startManualRun(busy.reference)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ deferred: 1, failed: 0 })
+    expect(evaluateDue(ctx(), null)).toMatchObject({ deferred: 1, failed: 0 })
+    finishManualRun(runId)
+    await withCheck('overdue_tasks', failing, () => {
+      expect(evaluateDue(ctx(), null)).toMatchObject({ failed: 1, deferred: 0 })
+      expect(evaluateDue(ctx(), null)).toMatchObject({ failed: 1, deferred: 0 })
+      // The limit of attempts is the same as before: two.
+      expect(evaluateDue(ctx(), null)).toMatchObject({ failed: 0, ran: 0, notDue: 1 })
+    })
+    expect(attemptsOf(busy.reference)).toEqual([
+      ['manual', 1, 'completed', null],
+      ['schedule', 1, 'failed', 'internal_error'],
+      ['schedule', 2, 'failed', 'internal_error'],
+    ])
+  })
+
+  it('also defers when the other run starts between the look and the start, and counts the missed times only when the slot runs', async () => {
+    await k.refresh()
+    const raced = await k.active('overdue_tasks', { schedule: DAILY })
+    const other = await k.active('overdue_tasks', { schedule: DAILY })
+    // One normal slot for both, then three days without a look: two slots are missed, the latest is due.
+    k.s.clock.advance(DAY)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 2 })
+    k.s.clock.advance(3 * DAY)
+    const db = ctx().db
+    const original = db.run.bind(db)
+    let started = false
+    let racedRun = ''
+    const spy = vi.spyOn(db, 'run').mockImplementation((sql, params) => {
+      // Another run of the first automation gets in after it was looked at and before its own run is stored: the database refuses the second running run.
+      if (!started && sql.includes('INSERT INTO automation_runs') && sql.includes("'running'") && params?.[2] === rowOf(k.s, raced.reference).id) {
+        started = true
+        racedRun = startManualRun(raced.reference)
+      }
+      return original(sql, params)
+    })
+    let result: ReturnType<typeof evaluateDue>
+    try {
+      result = evaluateDue(ctx(), null)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(started).toBe(true)
+    // Only the automation that ran counts its two missed times; the deferred one counts them when its slot is run.
+    expect(result).toMatchObject({ ran: 1, failed: 0, deferred: 1, missedSlots: 2 })
+    expect(attemptsOf(raced.reference)).toEqual([
+      ['schedule', 1, 'completed', null],
+      ['manual', 1, 'running', null],
+    ])
+    expect(attemptsOf(other.reference)).toHaveLength(2)
+    finishManualRun(racedRun)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 1, deferred: 0, missedSlots: 2 })
+  })
+
+  it('still refuses a second evaluation while one is going, which is not the same as an automation being busy', async () => {
+    await k.refresh()
+    const on = await k.active('overdue_tasks', { schedule: DAILY })
+    k.s.clock.advance(DAY)
+    let inner: any = null
+    const result = await withCheck('overdue_tasks', () => {
+      try {
+        evaluateDue(ctx(), null)
+      } catch (error) {
+        inner = error
+      }
+      return { outcome: 'nothing_found', reason: null, items: [], facts: {} }
+    }, () => evaluateDue(ctx(), null))
+    expect(inner).toMatchObject({ name: 'HttpError', status: 409, details: { reason: 'already_evaluating' } })
+    expect(result).toMatchObject({ ran: 1, failed: 0 })
+    expect(attemptsOf(on.reference)).toEqual([['schedule', 1, 'completed', null]])
+    // The lock is released: the next evaluation is an ordinary one.
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, notDue: 1 })
+  })
+
+  it('is reported by the daily maintenance as a deferred automation in a finished evaluation, not as a failed evaluation', async () => {
+    const { busy, other } = await busyPair()
+    const reported = runMaintenance(ctx()).automationCenter
+    expect(reported.failed).toBe(false)
+    expect(reported.evaluation).toMatchObject({ scheduled: 2, ran: 1, failed: 0, deferred: 1 })
+    expect(attemptsOf(other.reference)).toEqual([['schedule', 1, 'completed', null]])
+    expect(attemptsOf(busy.reference)).toEqual([['manual', 1, 'running', null]])
+  })
+})
+
 // ---- the proposal type with the controlled automation switched on ----------------------------------------------------------------------------
 
 describe('the proposal type (PROMPT 33 switched on)', () => {
