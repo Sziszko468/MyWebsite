@@ -186,6 +186,8 @@ export interface Evaluation {
   deferred: number
   /** Times that had been put off earlier and were run now. */
   resumed: number
+  /** Runs that another check had already closed as interrupted when they finished: their result was not recorded. */
+  interrupted: number
   missedSlots: number
   limited: boolean
   /** The check lost its lock to another check and stopped early: what had run is kept. */

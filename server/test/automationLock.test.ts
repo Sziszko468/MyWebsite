@@ -8,7 +8,7 @@ import type { AppContext } from '../src/context.ts'
 import { Database } from '../src/db/database.ts'
 import { MIGRATIONS_DIRECTORY, migrate } from '../src/db/migrate.ts'
 import { CHECKS, type CheckCtx } from '../src/modules/automation/checks.ts'
-import { evaluateDue, INTERRUPTED_AFTER_MS, MAX_RUNS_PER_EVALUATION, runAutomation, TIME_LIMIT_MS } from '../src/modules/automation/engine.ts'
+import { evaluateDue, INTERRUPTED_AFTER_MS, MAX_RUNS_PER_EVALUATION, recoverInterrupted, runAutomation, TIME_LIMIT_MS } from '../src/modules/automation/engine.ts'
 import { acquireEvaluationLock, EVALUATION_LEASE_MS, holdsEvaluationLock, releaseEvaluationLock, renewEvaluationLock } from '../src/modules/automation/lock.ts'
 import type { CheckResult } from '../src/modules/automation/redact.ts'
 import { latestSlot } from '../src/modules/automation/schedule.ts'
@@ -569,5 +569,152 @@ describe('a real second process (the command line tool) on the same database fil
     expect(new Set(runs.map((run) => `${run.automation_id} ${run.idempotency_key}`)).size).toBe(2)
     expect(runs.every((run) => run.idempotency_key === `schedule:${run.slot}:1`)).toBe(true)
     expect(lockRow(a.db)).toBeUndefined()
+  })
+})
+
+// ---- TASK 44.1: a process that was stalled cannot account for a run another process closed as interrupted -----------------------------------------
+
+/**
+ * A run starts, its process is suspended for longer than the interrupted threshold, another process recovers the run as interrupted, and the first process then finishes its check. The run's
+ * conditional update ("... WHERE status = 'running'") changes no row, and the process must not account for a run it no longer owns: not in the automation's statistics, not in the failure
+ * count or the pause rule, not in the audit log. What the recovery wrote stays.
+ */
+const PREVIOUS = '2026-11-01T00:00:00.000Z'
+const runRows = (s: TestServer) => s.db.all<{ status: string; reason: string | null; outcome_json: string | null; findings: number | null; finished_at: string | null; attempt: number }>('SELECT status, reason, outcome_json, findings, finished_at, attempt FROM automation_runs ORDER BY rowid')
+const automationRow = (s: TestServer) => s.db.get<{ status: string; pause_reason: string | null; consecutive_failures: number; last_run_at: string | null; last_success_at: string | null }>('SELECT status, pause_reason, consecutive_failures, last_run_at, last_success_at FROM automations')!
+const runAudits = (s: TestServer) => s.db.all<{ detail: string | null }>("SELECT detail FROM audit_log WHERE action = 'automation.run' ORDER BY id")
+const pauseEvents = (s: TestServer) => s.db.all("SELECT kind FROM automation_events WHERE kind = 'auto_paused'")
+/** Two earlier failures, so that one more failure would pause the automation, and a success would reset the count: the effects a stale process must not have are visible. */
+const twoFailuresBefore = (s: TestServer) => s.db.run('UPDATE automations SET consecutive_failures = 2, last_run_at = ?, last_success_at = ?', [PREVIOUS, PREVIOUS])
+
+/** The original process is suspended for longer than ten minutes: the other context takes the lock (its lease is over), recovers the run as interrupted and lets go. */
+function suspendAndRecover({ a, b }: Shared): string {
+  a.clock.advance(INTERRUPTED_AFTER_MS + 1)
+  b.clock.advance(a.clock.now().getTime() - b.clock.now().getTime())
+  const token = acquireEvaluationLock(b.app.context)
+  expect(token).not.toBeNull()
+  expect(recoverInterrupted(b.app.context)).toBe(1)
+  expect(releaseEvaluationLock(b.app.context, token!)).toBe(true)
+  return b.clock.now().toISOString()
+}
+
+/** Runs `body` with the check of `overdue_tasks` replaced by one that stalls, lets the other context recover the run, and then completes or throws. */
+function withStalledCheck<T>(shared: Shared, how: 'completes' | 'throws', body: () => T): { value: T; recoveredAt: string } {
+  const original = checks.overdue_tasks!
+  let recoveredAt = ''
+  checks.overdue_tasks = (ctx) => {
+    recoveredAt = suspendAndRecover(shared)
+    if (how === 'throws') throw new Error('a check that fails on purpose')
+    return original(ctx)
+  }
+  try {
+    return { value: body(), recoveredAt }
+  } finally {
+    checks.overdue_tasks = original
+  }
+}
+
+describe('a run that another process closed as interrupted (TASK 44.1)', () => {
+  it('stays interrupted when the stalled process finishes its check, and that process leaves the statistics, the failure count, the audit log and the pause rule alone', async () => {
+    const pair = await shared()
+    const { a, b } = pair
+    twoFailuresBefore(a)
+    const { value: result, recoveredAt } = withStalledCheck(pair, 'completes', () => evaluateDue(a.app.context, null))
+    // The run is what the recovery wrote: failed, interrupted, with no result of the stalled check and the recovery's time.
+    const runs = runRows(a)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toEqual({ status: 'failed', reason: 'interrupted', outcome_json: null, findings: null, finished_at: recoveredAt, attempt: 1 })
+    // The automation was not reset by the stale success, and not counted: the same two failures, the same last run and last success, still active.
+    expect(automationRow(a)).toEqual({ status: 'active', pause_reason: null, consecutive_failures: 2, last_run_at: PREVIOUS, last_success_at: PREVIOUS })
+    // No audit line says that the run completed (or failed), and nobody paused anything.
+    expect(runAudits(a)).toEqual([])
+    expect(pauseEvents(a)).toEqual([])
+    expect(a.logs.join('\n')).toMatch(/finished after another process had already closed it/)
+    // The evaluation reports it on its own: not ran, not skipped, not failed.
+    expect(result).toMatchObject({ ran: 0, skipped: 0, failed: 0, interrupted: 1, lockLost: true })
+    // And it is not eligible for a retry: the slot is settled, the next evaluation has nothing to run.
+    expect(evaluateDue(b.app.context, null)).toMatchObject({ ran: 0, failed: 0, interrupted: 0, notDue: 1 })
+    expect(runRows(a)).toHaveLength(1)
+    expect(automationRow(a).consecutive_failures).toBe(2)
+  })
+
+  it('does not count or pause on the strength of a stale failure either: the run stays "interrupted", not "internal_error", and the third failure does not happen', async () => {
+    const pair = await shared()
+    const { a } = pair
+    twoFailuresBefore(a)
+    const { value: result } = withStalledCheck(pair, 'throws', () => evaluateDue(a.app.context, null))
+    expect(runRows(a)).toMatchObject([{ status: 'failed', reason: 'interrupted', outcome_json: null }])
+    // A third failure would have paused the automation; nothing of the sort happened.
+    expect(automationRow(a)).toEqual({ status: 'active', pause_reason: null, consecutive_failures: 2, last_run_at: PREVIOUS, last_success_at: PREVIOUS })
+    expect(pauseEvents(a)).toEqual([])
+    expect(runAudits(a)).toEqual([])
+    expect(result).toMatchObject({ ran: 0, failed: 0, interrupted: 1 })
+  })
+
+  it('does not run the pause rule on the strength of a stale failure, even when the failure count is already at the limit (the rule is not left to the counter)', async () => {
+    const pair = await shared()
+    const { a } = pair
+    // An active automation whose count has reached three (the pause that follows the third failure had not been made yet): a stale process must not be the one to make it.
+    a.db.run('UPDATE automations SET consecutive_failures = 3, last_run_at = ?, last_success_at = ?', [PREVIOUS, PREVIOUS])
+    const { value: result } = withStalledCheck(pair, 'throws', () => evaluateDue(a.app.context, null))
+    expect(result).toMatchObject({ failed: 0, interrupted: 1 })
+    expect(automationRow(a)).toEqual({ status: 'active', pause_reason: null, consecutive_failures: 3, last_run_at: PREVIOUS, last_success_at: PREVIOUS })
+    expect(pauseEvents(a)).toEqual([])
+  })
+
+  it('gives a manual run and a preview the state that is stored, and the same request afterwards the same run', async () => {
+    const pair = await shared()
+    const { a, b } = pair
+    twoFailuresBefore(a)
+    const id = a.db.get<{ id: string }>('SELECT id FROM automations')!.id
+    const request = (key: string, simulated: boolean) => ({ trigger: 'manual' as const, simulated, idempotencyKey: `manual:${key}`, slot: null, attempt: 1, requestedBy: null })
+    const manual = withStalledCheck(pair, 'completes', () => runAutomation(a.app.context, id, request('stale-manual-1', false))).value
+    expect(manual).toMatchObject({ status: 'failed', reason: 'interrupted', outcome_json: null })
+    expect(automationRow(a)).toEqual({ status: 'active', pause_reason: null, consecutive_failures: 2, last_run_at: PREVIOUS, last_success_at: PREVIOUS })
+    expect(runAudits(a)).toEqual([])
+    // The same request again is the run that exists, not a new one.
+    expect(runAutomation(b.app.context, id, request('stale-manual-1', false)).id).toBe(manual.id)
+    // A preview is closed in the same way and is returned as it is stored.
+    const preview = withStalledCheck(pair, 'completes', () => runAutomation(a.app.context, id, request('stale-preview-1', true))).value
+    expect(preview).toMatchObject({ status: 'failed', reason: 'interrupted', simulated: 1 })
+    expect(runRows(a).map((run) => [run.status, run.reason])).toEqual([
+      ['failed', 'interrupted'],
+      ['failed', 'interrupted'],
+    ])
+    expect(automationRow(a).consecutive_failures).toBe(2)
+  })
+
+  it('still records an ordinary successful run: the statistics are reset, the last success is set and the audit line says completed', async () => {
+    const { a } = await shared()
+    twoFailuresBefore(a)
+    const result = evaluateDue(a.app.context, null)
+    expect(result).toMatchObject({ ran: 1, failed: 0, interrupted: 0, lockLost: false })
+    expect(runRows(a)).toMatchObject([{ status: 'completed', reason: null }])
+    expect(automationRow(a)).toEqual({ status: 'active', pause_reason: null, consecutive_failures: 0, last_run_at: a.clock.now().toISOString(), last_success_at: a.clock.now().toISOString() })
+    const audits = runAudits(a)
+    expect(audits).toHaveLength(1)
+    expect(JSON.parse(audits[0]!.detail!)).toMatchObject({ status: 'completed', trigger: 'schedule' })
+  })
+
+  it('still counts a genuine failure and pauses the automation at the third one', async () => {
+    const { a } = await shared()
+    twoFailuresBefore(a)
+    const original = checks.overdue_tasks!
+    checks.overdue_tasks = () => {
+      throw new Error('a check that fails on purpose')
+    }
+    let result: ReturnType<typeof evaluateDue>
+    try {
+      result = evaluateDue(a.app.context, null)
+    } finally {
+      checks.overdue_tasks = original
+    }
+    expect(result).toMatchObject({ ran: 0, failed: 1, interrupted: 0 })
+    expect(runRows(a)).toMatchObject([{ status: 'failed', reason: 'internal_error' }])
+    expect(automationRow(a)).toMatchObject({ status: 'paused', pause_reason: 'repeated_failures', consecutive_failures: 3, last_run_at: a.clock.now().toISOString(), last_success_at: PREVIOUS })
+    expect(pauseEvents(a)).toHaveLength(1)
+    const audits = runAudits(a)
+    expect(audits).toHaveLength(1)
+    expect(JSON.parse(audits[0]!.detail!)).toMatchObject({ status: 'failed', reason: 'internal_error' })
   })
 })

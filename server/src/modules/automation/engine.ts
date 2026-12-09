@@ -20,7 +20,7 @@ import { audit } from '../system/audit.ts'
  *   - re-reads the permissions of the administrator it acts for, and the approval of the exact configuration when the type needs one;
  *   - has a time budget, checked between the steps of its check; results are stored in one statement at the end, so a read-only run that fails leaves nothing half-written;
  *   - keeps only what redact.ts allows.
- * Three failed real runs in a row pause the automation. A scheduled slot is tried at most twice. A run left "running" by a crash is closed as failed (interrupted), never re-run. A due slot that meets an automation with a run going waits (migration 0022) and runs later as its first attempt. One evaluation at a time across every process that uses the database: the lock is a lease in the database (lock.ts, migration 0023), renewed before every scheduled run.
+ * Three failed real runs in a row pause the automation. A scheduled slot is tried at most twice. A run left "running" by a crash is closed as failed (interrupted), never re-run, and a process that finishes such a run late cannot account for it (its update of the run changes no row, so the statistics, the failure count and the audit log are left as the recovery wrote them). A due slot that meets an automation with a run going waits (migration 0022) and runs later as its first attempt. One evaluation at a time across every process that uses the database: the lock is a lease in the database (lock.ts, migration 0023), renewed before every scheduled run.
  */
 
 export const TIME_LIMIT_MS = 5_000
@@ -151,8 +151,12 @@ export function runAutomation(app: AppContext, automationId: string, request: Ru
   const finished = app.clock.now()
   const duration = Math.max(0, Math.round(performance.now() - startedMs))
   const proposals = outcome ? outcome.items.filter((item) => item.kind === 'proposal_created').length : null
+  // Only the process that moves the run out of "running" accounts for it (TASK 44.1). A process that was stalled for longer than INTERRUPTED_AFTER_MS may find its run already closed as
+  // failed (interrupted) by another process's recovery: the conditional update then changes no row, and what this process learned (completed, failed) must not reach the automation's
+  // statistics, the failure count, the pause rule or the audit log, because it would contradict the run's stored state. The run that is returned is read back from the database.
+  let finalized = false
   app.db.transaction(() => {
-    app.db.run('UPDATE automation_runs SET status = ?, reason = ?, outcome_json = ?, findings = ?, proposals = ?, finished_at = ?, duration_ms = ? WHERE id = ? AND status = \'running\'', [
+    const updated = app.db.run('UPDATE automation_runs SET status = ?, reason = ?, outcome_json = ?, findings = ?, proposals = ?, finished_at = ?, duration_ms = ? WHERE id = ? AND status = \'running\'', [
       status,
       reason ?? (outcome && (outcome.outcome === 'unavailable' || outcome.outcome === 'insufficient_data') ? outcome.reason : null),
       outcome ? JSON.stringify(outcome) : null,
@@ -162,13 +166,16 @@ export function runAutomation(app: AppContext, automationId: string, request: Ru
       duration,
       id,
     ])
+    if (updated.changes !== 1) return
+    finalized = true
     if (!request.simulated) {
       if (status === 'completed') app.db.run('UPDATE automations SET last_run_at = ?, last_success_at = ?, consecutive_failures = 0 WHERE id = ?', [iso(finished), iso(finished), row.id])
       else app.db.run('UPDATE automations SET last_run_at = ?, consecutive_failures = consecutive_failures + 1 WHERE id = ?', [iso(finished), row.id])
       audit(app, request.requestedBy, 'automation.run', 'automation', row.reference, { run: reference, status, trigger: request.trigger, ...(reason ? { reason } : {}) })
     }
   })
-  if (!request.simulated && status === 'failed') {
+  if (!finalized) app.log.warn('an automation run finished after another process had already closed it; its result was not recorded', { automation: row.reference, run: reference })
+  if (finalized && !request.simulated && status === 'failed') {
     const after = getAutomationById(app.db, row.id)!
     if (after.consecutive_failures >= MAX_CONSECUTIVE_FAILURES) pauseAfterFailures(app, after)
   }
@@ -193,6 +200,8 @@ export interface Evaluation {
   deferred: number
   /** Slots that had been put off earlier and were run now (they are counted in ran, skipped or failed as well). */
   resumed: number
+  /** Runs this evaluation started that another process had already closed as interrupted by the time they finished (the evaluation was stalled for longer than ten minutes): they are not counted in ran, skipped or failed, their result was not recorded, they are not failures of the automation and they are not run again. */
+  interrupted: number
   missedSlots: number
   limited: boolean
   /** The evaluation lost its lock (its lease ran out and another evaluation may have taken over) and stopped early: what had already run is kept, nothing more was started, and the last-checked time was left to the evaluation that holds the lock. */
@@ -303,7 +312,7 @@ function evaluateOne(app: AppContext, row: AutomationRow, now: Date, zone: strin
     return true
   }
   for (let index = 0; index < owed.length; index += 1) {
-    if (result.ran + result.skipped + result.failed >= MAX_RUNS_PER_EVALUATION) {
+    if (result.ran + result.skipped + result.failed + result.interrupted >= MAX_RUNS_PER_EVALUATION) {
       result.limited = true
       return false
     }
@@ -324,7 +333,10 @@ function evaluateOne(app: AppContext, row: AutomationRow, now: Date, zone: strin
     result.missedSlots += started.missed
     if (item.waited) result.resumed += 1
     app.db.run('DELETE FROM automation_pending_slots WHERE automation_id = ? AND slot = ?', [row.id, item.slot])
-    if (started.run.status === 'completed') result.ran += 1
+    // A run that another process had already closed as interrupted (see runAutomation) is not a genuine failed attempt: it is counted on its own, not as ran, skipped or failed, and its
+    // slot is settled (slotState), so it is not run again either.
+    if (started.run.status === 'failed' && started.run.reason === 'interrupted') result.interrupted += 1
+    else if (started.run.status === 'completed') result.ran += 1
     else if (started.run.status === 'failed') result.failed += 1
     else result.skipped += 1
     // A failed run may have paused the automation (three in a row): nothing more is run for it in this evaluation.
@@ -354,7 +366,7 @@ export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation
     app.db.run("DELETE FROM automation_pending_slots WHERE automation_id IN (SELECT id FROM automations WHERE status <> 'active' OR schedule_kind = 'none')")
     const now = app.clock.now()
     const zone = businessZone(app)
-    const result: Evaluation = { evaluatedAt: iso(now), zone, scheduled: 0, ran: 0, skipped: 0, failed: 0, notDue: 0, deferred: 0, resumed: 0, missedSlots: 0, limited: false, lockLost: false }
+    const result: Evaluation = { evaluatedAt: iso(now), zone, scheduled: 0, ran: 0, skipped: 0, failed: 0, notDue: 0, deferred: 0, resumed: 0, interrupted: 0, missedSlots: 0, limited: false, lockLost: false }
     const rows = app.db.all<AutomationRow>("SELECT * FROM automations WHERE status = 'active' AND schedule_kind <> 'none' ORDER BY created_at LIMIT 200")
     result.scheduled = rows.length
     for (const row of rows) if (!evaluateOne(app, row, now, zone, result, token)) break
@@ -365,7 +377,7 @@ export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation
       return true
     })
     if (!recorded) result.lockLost = true
-    if (by) audit(app, by, 'automation.evaluated', 'automation', null, { ran: result.ran, skipped: result.skipped, failed: result.failed, deferred: result.deferred, resumed: result.resumed, ...(result.lockLost ? { lockLost: true } : {}) })
+    if (by) audit(app, by, 'automation.evaluated', 'automation', null, { ran: result.ran, skipped: result.skipped, failed: result.failed, deferred: result.deferred, resumed: result.resumed, ...(result.interrupted > 0 ? { interrupted: result.interrupted } : {}), ...(result.lockLost ? { lockLost: true } : {}) })
     return result
   } finally {
     // Only this evaluation's own lock is released. A failure to release is not an error of the evaluation (the lease ends by itself).

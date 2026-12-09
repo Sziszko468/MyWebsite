@@ -51,8 +51,8 @@ database that has it; going back means restoring the backup taken before the upg
    an approval that no longer matches (`approval_not_valid`), an owner who no longer exists or lost a permission (`owner_missing`, `permission_lost`), the AI automation switch off
    (`ai_automation_off`, real runs of the proposal type).
 3. A `running` row is inserted (the unique index stops a second concurrent run: `409 already_running`; an evaluation checks first and defers the busy automation instead of failing).
-4. The check runs with a 5-second budget checked between its steps; the result is redacted and stored in one statement with the final status.
-5. Real runs update the automation's last run/success and failure counter and write an audit line; three failed real runs in a row pause the automation (`repeated_failures`).
+4. The check runs with a 5-second budget checked between its steps; the result is redacted and stored in one statement with the final status. That statement is conditional (`WHERE status = 'running'`).
+5. Only if that statement changed exactly one row, the same transaction updates the automation's last run/success and failure counter and writes an audit line, and three failed real runs in a row then pause the automation (`repeated_failures`). If it changed no row (TASK 44.1), the run had already been closed by another process's recovery (`failed`, `interrupted`, after a stall of more than ten minutes): the process does not account for it in any way (no statistics, no failure count, no pause, no audit line; it logs a warning) and returns the run as it is stored. A stale process cannot finalize or account for a run that another process has already marked interrupted.
 
 ## API (`/api/admin/automation-center`, cookie session + CSRF + same origin, like the rest of the administration)
 
