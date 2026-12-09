@@ -4,6 +4,7 @@ import { iso, MINUTE } from '../../lib/time.ts'
 import { can } from '../auth/permissions.ts'
 import { businessZone } from '../analytics/service.ts'
 import { CHECKS, LAST_EVALUATION, type CheckCtx } from './checks.ts'
+import { acquireEvaluationLock, holdsEvaluationLock, releaseEvaluationLock, renewEvaluationLock } from './lock.ts'
 import { isApprovalValid, pauseAfterFailures } from './lifecycle.ts'
 import { redact, type CheckResult } from './redact.ts'
 import { findType, type AutomationType } from './registry.ts'
@@ -19,7 +20,7 @@ import { audit } from '../system/audit.ts'
  *   - re-reads the permissions of the administrator it acts for, and the approval of the exact configuration when the type needs one;
  *   - has a time budget, checked between the steps of its check; results are stored in one statement at the end, so a read-only run that fails leaves nothing half-written;
  *   - keeps only what redact.ts allows.
- * Three failed real runs in a row pause the automation. A scheduled slot is tried at most twice. A run left "running" by a crash is closed as failed (interrupted), never re-run. A due slot that meets an automation with a run going waits (migration 0022) and runs later as its first attempt.
+ * Three failed real runs in a row pause the automation. A scheduled slot is tried at most twice. A run left "running" by a crash is closed as failed (interrupted), never re-run. A due slot that meets an automation with a run going waits (migration 0022) and runs later as its first attempt. One evaluation at a time across every process that uses the database: the lock is a lease in the database (lock.ts, migration 0023), renewed before every scheduled run.
  */
 
 export const TIME_LIMIT_MS = 5_000
@@ -37,8 +38,6 @@ class TimeLimit extends Error {}
 
 /** How deep in a run this process is: a run that would start another is refused. */
 let depth = 0
-/** One evaluation at a time in this process. */
-let evaluating = false
 
 export interface RunRequest {
   trigger: 'manual' | 'schedule'
@@ -196,6 +195,8 @@ export interface Evaluation {
   resumed: number
   missedSlots: number
   limited: boolean
+  /** The evaluation lost its lock (its lease ran out and another evaluation may have taken over) and stopped early: what had already run is kept, nothing more was started, and the last-checked time was left to the evaluation that holds the lock. */
+  lockLost: boolean
 }
 
 /** Is a run of this automation going now? A preview counts: the database allows one running run per automation. */
@@ -277,8 +278,8 @@ function startSlot(app: AppContext, row: AutomationRow, owed: Owed, schedule: Sc
   }
 }
 
-/** Looks at one automation. Returns false when the evaluation's budget of runs is used up (the evaluation stops there). */
-function evaluateOne(app: AppContext, row: AutomationRow, now: Date, zone: string, result: Evaluation): boolean {
+/** Looks at one automation. Returns false when the evaluation has to stop: its budget of runs is used up, or it no longer holds the evaluation lock. */
+function evaluateOne(app: AppContext, row: AutomationRow, now: Date, zone: string, result: Evaluation, token: string): boolean {
   tidyWaiting(app, row)
   const schedule = scheduleOf(row)
   const latest = latestSlot(schedule, now, zone)
@@ -307,6 +308,11 @@ function evaluateOne(app: AppContext, row: AutomationRow, now: Date, zone: strin
       return false
     }
     const item = owed[index]!
+    // Before every scheduled run: is the lock still this evaluation's? (This also extends the lease.) If not, another evaluation may be running the same slots: start nothing more.
+    if (!renewEvaluationLock(app, token)) {
+      result.lockLost = true
+      return false
+    }
     const started = startSlot(app, row, item, schedule, waiting)
     if (started === null) {
       // One run at a time per automation: while one is going (a manual run, a preview) its due slots are put off, durably, and the automations after it are still looked at. Nothing is
@@ -334,25 +340,40 @@ function evaluateOne(app: AppContext, row: AutomationRow, now: Date, zone: strin
  * (the oldest). A slot that failed is tried again at a later evaluation, at most `MAX_ATTEMPTS_PER_SLOT` times in total, while it is still the latest; a slot whose run a crash cut short
  * (interrupted) is not tried again, and that run is not one of the attempts. An automation that has a run going is not run and not failed: the others are still looked at, and the evaluation as a
  * whole is only refused while another evaluation is going.
+ *
+ * "Another evaluation is going" means one in any process that uses this database (TASK 44): the lock is a lease in the database (lock.ts). The evaluation checks that it still holds it before
+ * every scheduled run, and when it does not (the lease ran out and another evaluation may have taken over) it stops: what had already run is kept, nothing more is started, `lockLost` is set,
+ * and the last-checked time is left alone. It always releases only its own lock, also when it throws.
  */
 export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation {
-  if (evaluating) throw new HttpError(409, 'conflict', 'Automations are being evaluated right now.', { details: { reason: 'already_evaluating' } })
-  evaluating = true
+  const token = acquireEvaluationLock(app)
+  if (token === null) throw new HttpError(409, 'conflict', 'Automations are being evaluated right now.', { details: { reason: 'already_evaluating' } })
   try {
     recoverInterrupted(app)
     // Notes of waiting slots are only kept for automations that are active and scheduled; a switched-off one is switched on later than its old slots.
     app.db.run("DELETE FROM automation_pending_slots WHERE automation_id IN (SELECT id FROM automations WHERE status <> 'active' OR schedule_kind = 'none')")
     const now = app.clock.now()
     const zone = businessZone(app)
-    const result: Evaluation = { evaluatedAt: iso(now), zone, scheduled: 0, ran: 0, skipped: 0, failed: 0, notDue: 0, deferred: 0, resumed: 0, missedSlots: 0, limited: false }
+    const result: Evaluation = { evaluatedAt: iso(now), zone, scheduled: 0, ran: 0, skipped: 0, failed: 0, notDue: 0, deferred: 0, resumed: 0, missedSlots: 0, limited: false, lockLost: false }
     const rows = app.db.all<AutomationRow>("SELECT * FROM automations WHERE status = 'active' AND schedule_kind <> 'none' ORDER BY created_at LIMIT 200")
     result.scheduled = rows.length
-    for (const row of rows) if (!evaluateOne(app, row, now, zone, result)) break
-    app.db.run('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by', [LAST_EVALUATION, iso(now), iso(now), by?.userId ?? null])
-    if (by) audit(app, by, 'automation.evaluated', 'automation', null, { ran: result.ran, skipped: result.skipped, failed: result.failed, deferred: result.deferred, resumed: result.resumed })
+    for (const row of rows) if (!evaluateOne(app, row, now, zone, result, token)) break
+    // The last-checked time is written only by the evaluation that still holds the lock, in the same transaction as the check (an evaluation that lost it must not overwrite a newer one's).
+    const recorded = app.db.transaction(() => {
+      if (result.lockLost || !holdsEvaluationLock(app, token)) return false
+      app.db.run('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by', [LAST_EVALUATION, iso(now), iso(now), by?.userId ?? null])
+      return true
+    })
+    if (!recorded) result.lockLost = true
+    if (by) audit(app, by, 'automation.evaluated', 'automation', null, { ran: result.ran, skipped: result.skipped, failed: result.failed, deferred: result.deferred, resumed: result.resumed, ...(result.lockLost ? { lockLost: true } : {}) })
     return result
   } finally {
-    evaluating = false
+    // Only this evaluation's own lock is released. A failure to release is not an error of the evaluation (the lease ends by itself).
+    try {
+      releaseEvaluationLock(app, token)
+    } catch (error) {
+      app.log.warn('the lock of the automation evaluation could not be released; it ends by itself', { error: error instanceof Error ? error.name : 'unknown' })
+    }
   }
 }
 

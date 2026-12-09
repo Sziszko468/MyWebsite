@@ -188,6 +188,8 @@ export interface Evaluation {
   resumed: number
   missedSlots: number
   limited: boolean
+  /** The check lost its lock to another check and stopped early: what had run is kept. */
+  lockLost: boolean
 }
 
 export interface Page<T> {

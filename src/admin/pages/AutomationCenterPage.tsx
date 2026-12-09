@@ -110,6 +110,7 @@ function SchedulingPanel({ config, lastEvaluation, waiting, onEvaluated }: { con
           {result.deferred > 0 ? ` ${fill(t.scheduling.deferred, { count: result.deferred })}` : ''}
           {result.resumed > 0 ? ` ${fill(t.scheduling.resumed, { count: result.resumed })}` : ''}
           {result.limited ? ` ${t.scheduling.limited}` : ''}
+          {result.lockLost ? ` ${t.scheduling.lockLost}` : ''}
         </p>
       )}
     </section>

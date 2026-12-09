@@ -26,6 +26,7 @@ export const centerEn = {
     resumed: 'Run now, after being put off earlier: {count}.',
     waiting: 'Times waiting for the next check because a run was still going: {count}.',
     limited: 'Not all due automations were run in one go. Check again for the rest.',
+    lockLost: 'This check stopped early because another check took over. What had already run is kept. Check again if something is still missing.',
   },
   switches: {
     aiOff: 'The controlled AI automation is switched off for this installation, so the automation that prepares proposals is skipped when it runs. Its preview still works.',
@@ -413,6 +414,7 @@ export const centerHu: CenterText = {
     resumed: 'Korábbi halasztás után most lefutott: {count}.',
     waiting: 'A következő ellenőrzésre váró időpontok, mert még tartott egy futásuk: {count}.',
     limited: 'Nem minden esedékes automatizmus futott le egyszerre. Ellenőrizd újra a többiért.',
+    lockLost: 'Ez az ellenőrzés idő előtt megállt, mert egy másik ellenőrzés átvette a helyét. Ami addig lefutott, megmarad. Ellenőrizz újra, ha még hiányzik valami.',
   },
   switches: {
     aiOff: 'Az ellenőrzött AI-automatizálás ezen a telepítésen ki van kapcsolva, ezért a javaslatokat készítő automatizmus futáskor kimarad. Az előnézete továbbra is működik.',
@@ -797,6 +799,7 @@ export const centerNl: CenterText = {
     resumed: 'Nu uitgevoerd na eerder uitstel: {count}.',
     waiting: 'Tijdstippen die op de volgende controle wachten, omdat er nog een uitvoering liep: {count}.',
     limited: 'Niet alle automatiseringen die aan de beurt waren, zijn in één keer uitgevoerd. Controleer opnieuw voor de rest.',
+    lockLost: 'Deze controle is eerder gestopt omdat een andere controle het heeft overgenomen. Wat al was uitgevoerd, blijft bewaard. Controleer opnieuw als er nog iets ontbreekt.',
   },
   switches: {
     aiOff: 'De gecontroleerde AI-automatisering staat uit voor deze installatie, dus de automatisering die voorstellen voorbereidt wordt overgeslagen wanneer ze draait. Het voorbeeld werkt nog wel.',

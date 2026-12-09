@@ -30,10 +30,10 @@ roles or settings, publishes content or calls an external service. No model is c
 
 ## Where the code is
 
-- Server: `server/src/modules/automation/` (`registry.ts`, `schedule.ts`, `checks.ts`, `redact.ts`, `store.ts`, `lifecycle.ts`, `engine.ts`, `views.ts`, `routes.ts`),
-  `server/src/modules/analytics/automation.ts`, migrations `server/src/db/migrations/0021_automation_center.sql` and `0022_automation_pending_slots.sql`. Wired in `server/src/app.ts` and
+- Server: `server/src/modules/automation/` (`registry.ts`, `schedule.ts`, `checks.ts`, `redact.ts`, `store.ts`, `lifecycle.ts`, `engine.ts`, `lock.ts`, `views.ts`, `routes.ts`),
+  `server/src/modules/analytics/automation.ts`, migrations `server/src/db/migrations/0021_automation_center.sql`, `0022_automation_pending_slots.sql` and `0023_automation_evaluation_lock.sql`. Wired in `server/src/app.ts` and
   `server/src/modules/system/maintenance.ts`; `server/src/modules/ai/automation/lifecycle.ts` accepts `origin: 'automation'` for proposals.
 - Admin: `src/admin/pages/AutomationCenterPage.tsx`, `AutomationEditPage.tsx`, `AutomationCenterDetailPage.tsx`, `AutomationRunPage.tsx`, `src/admin/automationCenter/`,
   `src/admin/api/automationCenter.ts`, `src/admin/i18n/automationCenter.ts` (Hungarian, English, Dutch), `src/admin/styles/automationCenter.module.scss`.
-- Tests: `server/test/automationCenter.test.ts`, `server/test/automationKit.ts`, `src/admin/automationCenter/automationCenter.test.ts`; browser:
+- Tests: `server/test/automationCenter.test.ts`, `server/test/automationLock.test.ts` (the evaluation lock, with two contexts on one file and a real second process), `server/test/automationKit.ts`, `src/admin/automationCenter/automationCenter.test.ts`; browser:
   `tools/e2e/automation-center-journey.cjs`, `tools/audit/audit-automation-center.cjs`.

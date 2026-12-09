@@ -5,9 +5,10 @@ Nothing here is done by the code; these are the owner's decisions and steps. The
 ## Before merging
 
 - [ ] Review the branch and decide on the merge order with the other unmerged branches (several feature branches since PROMPT 26 are not merged; migration numbers must be
-      checked against whatever is merged first: this branch adds `0021_automation_center.sql` and `0022_automation_pending_slots.sql`).
-- [ ] Take a database backup before the first deploy that runs migrations 0021 and 0022. The migrations are forward only: an older build refuses to start on a database that has them, and going
-      back means restoring that backup (migration 0022 only adds the table of waiting slots; what would be lost is those notes).
+      checked against whatever is merged first: this branch adds `0021_automation_center.sql`, `0022_automation_pending_slots.sql` and `0023_automation_evaluation_lock.sql`).
+- [ ] Take a database backup before the first deploy that runs migrations 0021, 0022 and 0023. The migrations are forward only: an older build refuses to start on a database that has them, and going
+      back means restoring that backup (migration 0022 only adds the table of waiting slots, and 0023 the table of the evaluation lock; what would be lost is those notes, and nothing else: a lock row means nothing once its evaluation has ended).
+- [ ] The evaluation lock coordinates processes on **one machine** that share the database file (the server and `cli.ts maintenance`). If the platform ever runs several instances on different hosts, this is not enough (see TRIGGER_AND_EXECUTION_MODEL.md, "The evaluation lock"). After a crash with the lock held, evaluations are refused for up to ten minutes.
 - [ ] Run the full checks on the merged result (`npm test`, `npx tsc -b`, `npx oxlint`, `npm run i18n`, `npm run build`, `npm run check:seo`), and the browser journey and audit
       on a scratch server (see TEST_RESULTS.md for the commands).
 
