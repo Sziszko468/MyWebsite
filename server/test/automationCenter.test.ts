@@ -733,6 +733,119 @@ describe('scheduled automations', () => {
   })
 })
 
+// ---- scheduled runs a crash left behind (PROMPT 41.1) -----------------------------------------------------------------------------------------
+
+describe('scheduled runs left behind by a crash', () => {
+  let k: AutomationKit
+  const DAILY = { kind: 'daily', time: '08:00' } as const
+  beforeAll(async () => {
+    k = await makeAutomationKit()
+    expect((await k.s.api('/api/admin/booking-settings', { method: 'PUT', body: { timeZone: 'Europe/Budapest', slotStepMinutes: 60, bufferMinutes: 0, minNoticeHours: 12, horizonDays: 365 }, headers: k.work.kit.admin })).status).toBe(200)
+  })
+  afterAll(async () => {
+    await k.close()
+  })
+  const ctx = () => k.s.app.context
+  const slotNow = (time = '08:00') => latestSlot({ kind: 'daily', time, weekday: null }, k.s.clock.now(), 'Europe/Budapest')!
+  const attemptsOf = (reference: string) => runsOf(k.s, reference).map((run) => [run.trigger, run.attempt, run.status, run.reason])
+  /** What a crash leaves: a real run still "running" long after it started. The engine closes it as interrupted at its next look. */
+  function leaveRunning(reference: string, slot: string | null, attempt: number): void {
+    const row = rowOf(k.s, reference)
+    const started = new Date(k.s.clock.now().getTime() - 11 * 60_000).toISOString()
+    const tag = key()
+    k.s.db.run(
+      `INSERT INTO automation_runs (id, reference, automation_id, version, config_hash, type, trigger, simulated, slot, attempt, idempotency_key, status, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'running', ?)`,
+      [`crash-${tag}`, `RUN-C${tag.slice(0, 7).toUpperCase()}`, row.id, row.version, row.config_hash, row.type, slot === null ? 'manual' : 'schedule', slot, attempt, slot === null ? `manual:crash-${tag}` : `schedule:${slot}:${attempt}`, started],
+    )
+  }
+  /** Whatever a test left active is taken out of the evaluations that follow (even when the test failed), so that the next test's counts are its own. */
+  afterEach(() => {
+    k.s.db.run("UPDATE automations SET status = 'paused', pause_reason = 'by_admin' WHERE status = 'active'")
+  })
+
+  it('does not run the slot again: the run it left is closed as interrupted, and no evaluation tries the slot another time', async () => {
+    await k.refresh()
+    const on = await k.active('overdue_tasks', { schedule: DAILY })
+    k.s.clock.advance(DAY)
+    const slot = slotNow()
+    leaveRunning(on.reference, slot, 1)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ scheduled: 1, ran: 0, skipped: 0, failed: 0, notDue: 1 })
+    expect(attemptsOf(on.reference)).toEqual([['schedule', 1, 'failed', 'interrupted']])
+    // Not by the next look, not by the daily maintenance, however often.
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, failed: 0, notDue: 1 })
+    expect(runMaintenance(ctx()).automationCenter.evaluation).toMatchObject({ ran: 0, failed: 0, notDue: 1 })
+    expect(attemptsOf(on.reference)).toEqual([['schedule', 1, 'failed', 'interrupted']])
+    expect(rowOf(k.s, on.reference)).toMatchObject({ status: 'active', consecutive_failures: 0 })
+    // The slot after it is a new chance and runs as usual; nothing is counted as missed.
+    k.s.clock.advance(DAY)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 1, failed: 0, missedSlots: 0 })
+    expect(attemptsOf(on.reference)).toEqual([
+      ['schedule', 1, 'failed', 'interrupted'],
+      ['schedule', 1, 'completed', null],
+    ])
+    expect(runsOf(k.s, on.reference).map((run) => run.slot)).toEqual([slot, slotNow()])
+  })
+
+  it('does not count an interrupted run among the failures that pause an automation: the next genuine failure is still the third', async () => {
+    await k.refresh()
+    const on = await k.active('failed_jobs', { schedule: { kind: 'daily', time: '06:00' } })
+    k.s.clock.advance(DAY)
+    // A slot that fails twice reaches the limit of attempts, and two failures in a row on the automation.
+    await withCheck('failed_jobs', failing, () => {
+      evaluateDue(ctx(), null)
+      evaluateDue(ctx(), null)
+      expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, failed: 0 })
+    })
+    expect(rowOf(k.s, on.reference)).toMatchObject({ status: 'active', consecutive_failures: MAX_CONSECUTIVE_FAILURES - 1 })
+    // The next slot is cut short by a crash: it is not run again, and it is not the third failure.
+    k.s.clock.advance(DAY)
+    leaveRunning(on.reference, slotNow('06:00'), 1)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, failed: 0, notDue: 1 })
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, failed: 0, notDue: 1 })
+    expect(rowOf(k.s, on.reference)).toMatchObject({ status: 'active', consecutive_failures: MAX_CONSECUTIVE_FAILURES - 1 })
+    expect(attemptsOf(on.reference)).toEqual([
+      ['schedule', 1, 'failed', 'internal_error'],
+      ['schedule', 2, 'failed', 'internal_error'],
+      ['schedule', 1, 'failed', 'interrupted'],
+    ])
+    // A genuine failure afterwards is the third, as before: the automation pauses.
+    k.s.clock.advance(DAY)
+    await withCheck('failed_jobs', failing, () => expect(evaluateDue(ctx(), null)).toMatchObject({ failed: 1 }))
+    expect(rowOf(k.s, on.reference)).toMatchObject({ status: 'paused', pause_reason: 'repeated_failures', consecutive_failures: MAX_CONSECUTIVE_FAILURES })
+  })
+
+  it('still tries a genuinely failed slot again, and the retry can complete', async () => {
+    await k.refresh()
+    const on = await k.active('maintenance_reminders', { schedule: DAILY })
+    k.s.clock.advance(DAY)
+    await withCheck('maintenance_reminders', failing, () => expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, failed: 1 }))
+    // The slot failed once: the next look tries it again as attempt 2, and now the check works.
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 1, failed: 0 })
+    expect(attemptsOf(on.reference)).toEqual([
+      ['schedule', 1, 'failed', 'internal_error'],
+      ['schedule', 2, 'completed', null],
+    ])
+    expect(new Set(runsOf(k.s, on.reference).map((run) => run.slot)).size).toBe(1)
+    expect(rowOf(k.s, on.reference).consecutive_failures).toBe(0)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ ran: 0, failed: 0, notDue: 1 })
+    expect(runsOf(k.s, on.reference)).toHaveLength(2)
+  })
+
+  it('runs a slot as usual after an interrupted manual run, which belongs to no slot', async () => {
+    await k.refresh()
+    const on = await k.active('overdue_tasks', { schedule: DAILY })
+    k.s.clock.advance(DAY)
+    leaveRunning(on.reference, null, 1)
+    expect(evaluateDue(ctx(), null)).toMatchObject({ scheduled: 1, ran: 1, failed: 0 })
+    expect(attemptsOf(on.reference)).toEqual([
+      ['manual', 1, 'failed', 'interrupted'],
+      ['schedule', 1, 'completed', null],
+    ])
+    expect(rowOf(k.s, on.reference).consecutive_failures).toBe(0)
+  })
+})
+
 // ---- the proposal type with the controlled automation switched on ----------------------------------------------------------------------------
 
 describe('the proposal type (PROMPT 33 switched on)', () => {

@@ -195,7 +195,8 @@ const scheduleOf = (row: AutomationRow): Schedule => ({ kind: row.schedule_kind,
 
 /**
  * Looks at every active scheduled automation once and runs those whose latest slot has passed and has not been dealt with. Earlier missed slots are counted, not run. A slot that
- * failed is tried again at a later evaluation, at most `MAX_ATTEMPTS_PER_SLOT` times.
+ * failed is tried again at a later evaluation, at most `MAX_ATTEMPTS_PER_SLOT` times; a slot whose run a crash cut short (interrupted) is not tried again, and that run is not
+ * one of the attempts.
  */
 export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation {
   if (evaluating) throw new HttpError(409, 'conflict', 'Automations are being evaluated right now.', { details: { reason: 'already_evaluating' } })
@@ -213,7 +214,8 @@ export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation
         result.notDue += 1
         continue
       }
-      const done = app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM automation_runs WHERE automation_id = ? AND slot = ? AND trigger = 'schedule' AND simulated = 0 AND status IN ('completed', 'skipped', 'running')", [row.id, slot])?.n ?? 0
+      // A run closed as interrupted settles its slot: it may have done part of its work, so the slot is not run again by itself (and so it never counts as a failed attempt below).
+      const done = app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM automation_runs WHERE automation_id = ? AND slot = ? AND trigger = 'schedule' AND simulated = 0 AND (status IN ('completed', 'skipped', 'running') OR (status = 'failed' AND reason = 'interrupted'))", [row.id, slot])?.n ?? 0
       const failures = app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM automation_runs WHERE automation_id = ? AND slot = ? AND trigger = 'schedule' AND simulated = 0 AND status = 'failed'", [row.id, slot])?.n ?? 0
       if (done > 0 || failures >= MAX_ATTEMPTS_PER_SLOT) {
         result.notDue += 1

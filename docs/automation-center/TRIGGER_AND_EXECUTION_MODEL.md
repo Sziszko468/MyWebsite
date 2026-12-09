@@ -24,9 +24,9 @@ There is **no scheduler process**. `runMaintenance` runs once a day from `main.t
 
 `evaluateDue` (one at a time per process; a second call gets `409 already_evaluating`):
 
-1. closes runs left `running` for more than 10 minutes as `failed` (`interrupted`); they are never re-run;
+1. closes runs left `running` for more than 10 minutes as `failed` (`interrupted`); they are never re-run, and a scheduled slot they belonged to is not tried again by any later evaluation;
 2. for each active scheduled automation (at most 200), takes the **latest** slot whose local time has passed, in the business time zone (the booking settings' zone), DST-safe;
-3. skips it when that slot is before `active_since` (switching on does not run a time that was already past), was already completed or skipped, or failed twice;
+3. skips it when that slot is before `active_since` (switching on does not run a time that was already past), was already completed or skipped, was cut short by a crash (interrupted), or failed twice;
 4. counts earlier missed slots without running them ("{n} earlier times were missed");
 5. runs at most 20 automations per evaluation ("not all due automations were run in one go");
 6. stores the time of the evaluation (`automation.last_evaluation`); an administrator's evaluation writes an audit line.
@@ -39,7 +39,7 @@ There is **no scheduler process**. `runMaintenance` runs once a day from `main.t
   `409 already_running`.
 - **Recursion:** a run that would start another run is stored as skipped (`nested_run`).
 - **Time limit:** 5 seconds, checked between the steps of a check; over the limit the run fails with `time_limit`. Every query is bounded (`LIMIT`).
-- **Retries:** a failed scheduled slot is tried again at a later evaluation, at most twice in total. A manual run is not retried by the server.
+- **Retries:** a failed scheduled slot is tried again at a later evaluation, at most twice in total. A slot whose run was interrupted (the server stopped while it was running) is not a failed attempt to retry: the run may have done part of its work, so the slot is left, and the next slot is a new chance. An interrupted run does not count towards the three failures that pause an automation. A manual run is not retried by the server.
 - **Failure states:** `skipped` (a condition was not met: the reason is stored), `failed` (`time_limit`, `internal_error`, `interrupted`). Three failed real runs in a row pause
   the automation (`repeated_failures`, a history line by the server); it never resumes by itself.
 - **Writes:** a read-only check writes nothing but its run row. The proposal type creates PROMPT 33 proposals through `createProposal` (which checks its own switch, limits and
