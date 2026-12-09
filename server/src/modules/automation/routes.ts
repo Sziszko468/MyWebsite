@@ -113,6 +113,8 @@ export function automationCenterRoutes(): RouteDef[] {
           .slice(0, 10),
         attention: failing.map((row) => automationSummary(row, emails, now, zone, lastRunOf(ctx, row.id))),
         recentFailedRuns: recentFailed.map((run) => runSummary(run, emails, byId.get(run.automation_id) ?? null)),
+        // Due times that wait for the next check because a run of their automation was going (TASK 43): only the notes that would still be run.
+        waitingSlots: db.get<{ n: number }>("SELECT COUNT(*) AS n FROM automation_pending_slots p JOIN automations a ON a.id = p.automation_id WHERE a.status = 'active' AND p.config_hash = a.config_hash AND (a.active_since IS NULL OR p.slot >= a.active_since)")?.n ?? 0,
         lastEvaluation: db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', [LAST_EVALUATION])?.value ?? null,
         zone,
       })

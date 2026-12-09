@@ -168,6 +168,8 @@ export interface Overview {
   upcoming: AutomationSummary[]
   attention: AutomationSummary[]
   recentFailedRuns: RunSummary[]
+  /** Due times waiting for the next check because a run of their automation was going. */
+  waitingSlots: number
   lastEvaluation: string | null
   zone: string
 }
@@ -182,6 +184,8 @@ export interface Evaluation {
   notDue: number
   /** Due automations left for the next check because a run of theirs was going. */
   deferred: number
+  /** Times that had been put off earlier and were run now. */
+  resumed: number
   missedSlots: number
   limited: boolean
 }

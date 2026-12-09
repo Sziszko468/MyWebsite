@@ -23,6 +23,8 @@ export const centerEn = {
     result: 'Scheduled automations checked: {scheduled}. Ran: {ran}, skipped: {skipped}, failed: {failed}, not due: {notDue}.',
     missed: 'Earlier times missed and not run: {missed}.',
     deferred: 'Put off until the next check because a run was still going: {count}.',
+    resumed: 'Run now, after being put off earlier: {count}.',
+    waiting: 'Times waiting for the next check because a run was still going: {count}.',
     limited: 'Not all due automations were run in one go. Check again for the rest.',
   },
   switches: {
@@ -408,6 +410,8 @@ export const centerHu: CenterText = {
     result: '{scheduled} ütemezett automatizmus ellenőrizve: {ran} lefutott, {skipped} kimaradt, {failed} sikertelen, {notDue} nem esedékes.',
     missed: '{missed} korábbi időpont kimaradt, ezek nem futottak le.',
     deferred: 'A következő ellenőrzésig elhalasztva, mert még tartott egy futásuk: {count}.',
+    resumed: 'Korábbi halasztás után most lefutott: {count}.',
+    waiting: 'A következő ellenőrzésre váró időpontok, mert még tartott egy futásuk: {count}.',
     limited: 'Nem minden esedékes automatizmus futott le egyszerre. Ellenőrizd újra a többiért.',
   },
   switches: {
@@ -790,6 +794,8 @@ export const centerNl: CenterText = {
     result: 'Geplande automatiseringen gecontroleerd: {scheduled}. Uitgevoerd: {ran}, overgeslagen: {skipped}, mislukt: {failed}, niet aan de beurt: {notDue}.',
     missed: 'Eerdere tijdstippen gemist en niet uitgevoerd: {missed}.',
     deferred: 'Uitgesteld tot de volgende controle, omdat er nog een uitvoering liep: {count}.',
+    resumed: 'Nu uitgevoerd na eerder uitstel: {count}.',
+    waiting: 'Tijdstippen die op de volgende controle wachten, omdat er nog een uitvoering liep: {count}.',
     limited: 'Niet alle automatiseringen die aan de beurt waren, zijn in één keer uitgevoerd. Controleer opnieuw voor de rest.',
   },
   switches: {

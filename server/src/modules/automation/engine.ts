@@ -19,13 +19,16 @@ import { audit } from '../system/audit.ts'
  *   - re-reads the permissions of the administrator it acts for, and the approval of the exact configuration when the type needs one;
  *   - has a time budget, checked between the steps of its check; results are stored in one statement at the end, so a read-only run that fails leaves nothing half-written;
  *   - keeps only what redact.ts allows.
- * Three failed real runs in a row pause the automation. A scheduled slot is tried at most twice. A run left "running" by a crash is closed as failed (interrupted), never re-run.
+ * Three failed real runs in a row pause the automation. A scheduled slot is tried at most twice. A run left "running" by a crash is closed as failed (interrupted), never re-run. A due slot that meets an automation with a run going waits (migration 0022) and runs later as its first attempt.
  */
 
 export const TIME_LIMIT_MS = 5_000
 export const MAX_ATTEMPTS_PER_SLOT = 2
 export const MAX_CONSECUTIVE_FAILURES = 3
 export const MAX_RUNS_PER_EVALUATION = 20
+/** Slots put off because a run of their automation was going: at most this many are kept per automation (the oldest), and at most this many are run per automation at an evaluation. */
+export const MAX_PENDING_SLOTS = 3
+export const MAX_PENDING_RUNS_PER_EVALUATION = 1
 export const INTERRUPTED_AFTER_MS = 10 * MINUTE
 export const RUN_RETENTION_DAYS = 180
 export const MAX_RUNS_KEPT = 500
@@ -187,8 +190,10 @@ export interface Evaluation {
   skipped: number
   failed: number
   notDue: number
-  /** Due automations left for the next evaluation because a run of theirs was going (one run at a time): nothing was written for them, so they are neither failed nor lost. */
+  /** Slots waiting because a run of their automation was going (one run at a time), counted for the automations that were busy at this evaluation: they wait, durably, for a later evaluation, and nothing was written to the automation's runs, so they are neither failed nor lost. */
   deferred: number
+  /** Slots that had been put off earlier and were run now (they are counted in ran, skipped or failed as well). */
+  resumed: number
   missedSlots: number
   limited: boolean
 }
@@ -202,65 +207,149 @@ const isBusy = (error: unknown): boolean => error instanceof HttpError && error.
 const scheduleOf = (row: AutomationRow): Schedule => ({ kind: row.schedule_kind, time: row.schedule_time, weekday: row.schedule_weekday })
 
 /**
- * Looks at every active scheduled automation once and runs those whose latest slot has passed and has not been dealt with. Earlier missed slots are counted, not run. A slot that
- * failed is tried again at a later evaluation, at most `MAX_ATTEMPTS_PER_SLOT` times; a slot whose run a crash cut short (interrupted) is not tried again, and that run is not
- * one of the attempts. An automation that already has a run going (one at a time) is deferred to the next evaluation, with nothing written for it: the other automations are still
- * looked at, and the evaluation as a whole is only refused while another evaluation is going.
+ * What the rules say about one scheduled slot of an automation. It is `open` (still to be run) unless a real run of it completed, was skipped or is going, was cut short by a crash
+ * (a run closed as interrupted settles its slot: it may have done part of its work, so the slot is not run again by itself, and it never counts as a failed attempt), or the slot has
+ * failed `MAX_ATTEMPTS_PER_SLOT` times. `failures`: the failed attempts so far.
+ */
+function slotState(app: AppContext, automationId: string, slot: string): { open: boolean; failures: number } {
+  const done = app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM automation_runs WHERE automation_id = ? AND slot = ? AND trigger = 'schedule' AND simulated = 0 AND (status IN ('completed', 'skipped', 'running') OR (status = 'failed' AND reason = 'interrupted'))", [automationId, slot])?.n ?? 0
+  const failures = app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM automation_runs WHERE automation_id = ? AND slot = ? AND trigger = 'schedule' AND simulated = 0 AND status = 'failed'", [automationId, slot])?.n ?? 0
+  return { open: done === 0 && failures < MAX_ATTEMPTS_PER_SLOT, failures }
+}
+
+// ---- slots put off because a run of their automation was going (TASK 43, migration 0022) -------------------------------------------------------
+
+/** The slots of an automation that are waiting, oldest first. */
+const waitingSlots = (app: AppContext, automationId: string): string[] => app.db.all<{ slot: string }>('SELECT slot FROM automation_pending_slots WHERE automation_id = ? ORDER BY slot', [automationId]).map((row) => row.slot)
+
+/**
+ * Drops the notes of this automation that no longer mean anything: a run of the slot exists (from then on the ordinary rules decide about retries, so a slot is never run twice
+ * because of a note), the slot is from before the automation was switched on, or the configuration (type, parameters, schedule) is not the one the slot was put off under.
+ */
+function tidyWaiting(app: AppContext, row: AutomationRow): void {
+  app.db.run(
+    `DELETE FROM automation_pending_slots WHERE automation_id = ? AND (
+       config_hash <> ?
+       OR (? IS NOT NULL AND slot < ?)
+       OR slot IN (SELECT slot FROM automation_runs WHERE automation_id = ? AND trigger = 'schedule' AND simulated = 0))`,
+    [row.id, row.config_hash, row.active_since, row.active_since, row.id],
+  )
+}
+
+/**
+ * Notes that a due slot is waiting because a run of its automation was going. One statement: at most `MAX_PENDING_SLOTS` notes per automation, and the oldest are the ones kept (a
+ * newer slot never takes the place of an older one). Returns whether the slot is waiting now; false when the limit kept it out, and then it is treated as before: only the latest slot is
+ * looked at, and the earlier ones are counted as missed.
+ */
+function putOff(app: AppContext, row: AutomationRow, slot: string, now: Date): boolean {
+  app.db.run(
+    `INSERT OR IGNORE INTO automation_pending_slots (automation_id, slot, config_hash, deferred_at)
+     SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM automation_pending_slots WHERE automation_id = ?) < ?`,
+    [row.id, slot, row.config_hash, iso(now), row.id, MAX_PENDING_SLOTS],
+  )
+  return app.db.get('SELECT 1 AS waiting FROM automation_pending_slots WHERE automation_id = ? AND slot = ?', [row.id, slot]) !== undefined
+}
+
+/** A slot an automation owes at this evaluation: `failures` attempts failed so far, `waited`: it had been put off before. */
+interface Owed {
+  slot: string
+  failures: number
+  waited: boolean
+}
+
+/**
+ * Starts the run of an owed slot as its next attempt (the first one for a slot that was put off: waiting uses up nothing). Null when it could not start because a run of the automation
+ * was going, whether it was seen before the start or the database refused the second running run at the start. Nothing is written then.
+ */
+function startSlot(app: AppContext, row: AutomationRow, owed: Owed, schedule: Schedule, waiting: readonly string[]): { run: RunRow; missed: number } | null {
+  if (isRunning(app, row.id)) return null
+  const previous = app.db.get<{ slot: string }>("SELECT MAX(slot) AS slot FROM automation_runs WHERE automation_id = ? AND trigger = 'schedule' AND simulated = 0", [row.id])?.slot ?? null
+  // Slots between the previous run and this one that were never looked at are missed. Those that are waiting are not: they are still to be run.
+  const between = waiting.filter((slot) => slot < owed.slot && (previous === null || slot > previous)).length
+  const missed = previous ? Math.max(0, slotsBetween(schedule, previous, owed.slot) - 1 - between) : 0
+  const attempt = owed.failures + 1
+  try {
+    return { run: runAutomation(app, row.id, { trigger: 'schedule', simulated: false, idempotencyKey: `schedule:${owed.slot}:${attempt}`, slot: owed.slot, attempt, requestedBy: null }), missed }
+  } catch (error) {
+    // Another run got in between the look and the start: the same as seeing it before. The missed times are counted when the slot is run.
+    if (isBusy(error)) return null
+    throw error
+  }
+}
+
+/** Looks at one automation. Returns false when the evaluation's budget of runs is used up (the evaluation stops there). */
+function evaluateOne(app: AppContext, row: AutomationRow, now: Date, zone: string, result: Evaluation): boolean {
+  tidyWaiting(app, row)
+  const schedule = scheduleOf(row)
+  const latest = latestSlot(schedule, now, zone)
+  if (latest === null || (row.active_since !== null && latest < row.active_since)) {
+    result.notDue += 1
+    return true
+  }
+  const waiting = waitingSlots(app, row.id)
+  // First the oldest slot that was put off and is older than the latest (one at an evaluation, so a backlog is never run in one go), then the latest slot, as before.
+  const owed: Owed[] = []
+  for (const slot of waiting) {
+    if (owed.length >= MAX_PENDING_RUNS_PER_EVALUATION || slot >= latest) break
+    // The ordinary rules decide whether a slot is still to be run, whatever a note says.
+    const waited = slotState(app, row.id, slot)
+    if (waited.open) owed.push({ slot, failures: waited.failures, waited: true })
+  }
+  const state = slotState(app, row.id, latest)
+  if (state.open) owed.push({ slot: latest, failures: state.failures, waited: waiting.includes(latest) })
+  if (owed.length === 0) {
+    result.notDue += 1
+    return true
+  }
+  for (let index = 0; index < owed.length; index += 1) {
+    if (result.ran + result.skipped + result.failed >= MAX_RUNS_PER_EVALUATION) {
+      result.limited = true
+      return false
+    }
+    const item = owed[index]!
+    const started = startSlot(app, row, item, schedule, waiting)
+    if (started === null) {
+      // One run at a time per automation: while one is going (a manual run, a preview) its due slots are put off, durably, and the automations after it are still looked at. Nothing is
+      // written to its runs, so they are neither failed attempts nor used-up slots.
+      for (const rest of owed.slice(index)) putOff(app, row, rest.slot, now)
+      result.deferred += waitingSlots(app, row.id).length
+      return true
+    }
+    result.missedSlots += started.missed
+    if (item.waited) result.resumed += 1
+    app.db.run('DELETE FROM automation_pending_slots WHERE automation_id = ? AND slot = ?', [row.id, item.slot])
+    if (started.run.status === 'completed') result.ran += 1
+    else if (started.run.status === 'failed') result.failed += 1
+    else result.skipped += 1
+    // A failed run may have paused the automation (three in a row): nothing more is run for it in this evaluation.
+    if (getAutomationById(app.db, row.id)?.status !== 'active') return true
+  }
+  return true
+}
+
+/**
+ * Looks at every active scheduled automation once and runs the slots it owes. The latest slot that has passed is run if it has not been dealt with; earlier missed slots are counted, not
+ * run, except a slot that was put off because a run of its automation was going: that one stays waiting (durably) and is run as its first attempt at the next evaluation in which the
+ * automation is free, before the latest slot, whatever newer slots have come by then. At most one waiting slot is run per automation per evaluation, and at most three are kept per automation
+ * (the oldest). A slot that failed is tried again at a later evaluation, at most `MAX_ATTEMPTS_PER_SLOT` times in total, while it is still the latest; a slot whose run a crash cut short
+ * (interrupted) is not tried again, and that run is not one of the attempts. An automation that has a run going is not run and not failed: the others are still looked at, and the evaluation as a
+ * whole is only refused while another evaluation is going.
  */
 export function evaluateDue(app: AppContext, by: SessionInfo | null): Evaluation {
   if (evaluating) throw new HttpError(409, 'conflict', 'Automations are being evaluated right now.', { details: { reason: 'already_evaluating' } })
   evaluating = true
   try {
     recoverInterrupted(app)
+    // Notes of waiting slots are only kept for automations that are active and scheduled; a switched-off one is switched on later than its old slots.
+    app.db.run("DELETE FROM automation_pending_slots WHERE automation_id IN (SELECT id FROM automations WHERE status <> 'active' OR schedule_kind = 'none')")
     const now = app.clock.now()
     const zone = businessZone(app)
-    const result: Evaluation = { evaluatedAt: iso(now), zone, scheduled: 0, ran: 0, skipped: 0, failed: 0, notDue: 0, deferred: 0, missedSlots: 0, limited: false }
+    const result: Evaluation = { evaluatedAt: iso(now), zone, scheduled: 0, ran: 0, skipped: 0, failed: 0, notDue: 0, deferred: 0, resumed: 0, missedSlots: 0, limited: false }
     const rows = app.db.all<AutomationRow>("SELECT * FROM automations WHERE status = 'active' AND schedule_kind <> 'none' ORDER BY created_at LIMIT 200")
     result.scheduled = rows.length
-    for (const row of rows) {
-      const slot = latestSlot(scheduleOf(row), now, zone)
-      if (slot === null || (row.active_since !== null && slot < row.active_since)) {
-        result.notDue += 1
-        continue
-      }
-      // A run closed as interrupted settles its slot: it may have done part of its work, so the slot is not run again by itself (and so it never counts as a failed attempt below).
-      const done = app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM automation_runs WHERE automation_id = ? AND slot = ? AND trigger = 'schedule' AND simulated = 0 AND (status IN ('completed', 'skipped', 'running') OR (status = 'failed' AND reason = 'interrupted'))", [row.id, slot])?.n ?? 0
-      const failures = app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM automation_runs WHERE automation_id = ? AND slot = ? AND trigger = 'schedule' AND simulated = 0 AND status = 'failed'", [row.id, slot])?.n ?? 0
-      if (done > 0 || failures >= MAX_ATTEMPTS_PER_SLOT) {
-        result.notDue += 1
-        continue
-      }
-      if (result.ran + result.skipped + result.failed >= MAX_RUNS_PER_EVALUATION) {
-        result.limited = true
-        break
-      }
-      // One run at a time per automation: while one is going (a manual run, a preview) the slot is left for the next evaluation. Nothing is written for it, so it is neither a failed
-      // attempt nor a lost slot, and the automations after it are still looked at.
-      if (isRunning(app, row.id)) {
-        result.deferred += 1
-        continue
-      }
-      const previous = app.db.get<{ slot: string }>("SELECT MAX(slot) AS slot FROM automation_runs WHERE automation_id = ? AND trigger = 'schedule' AND simulated = 0", [row.id])?.slot ?? null
-      const missed = previous ? Math.max(0, slotsBetween(scheduleOf(row), previous, slot) - 1) : 0
-      const attempt = failures + 1
-      let run: RunRow
-      try {
-        run = runAutomation(app, row.id, { trigger: 'schedule', simulated: false, idempotencyKey: `schedule:${slot}:${attempt}`, slot, attempt, requestedBy: null })
-      } catch (error) {
-        // Another run got in between the look above and the start (the database refuses a second one): the same, and the missed times are counted when the slot is run.
-        if (isBusy(error)) {
-          result.deferred += 1
-          continue
-        }
-        throw error
-      }
-      result.missedSlots += missed
-      if (run.status === 'completed') result.ran += 1
-      else if (run.status === 'failed') result.failed += 1
-      else result.skipped += 1
-    }
+    for (const row of rows) if (!evaluateOne(app, row, now, zone, result)) break
     app.db.run('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by', [LAST_EVALUATION, iso(now), iso(now), by?.userId ?? null])
-    if (by) audit(app, by, 'automation.evaluated', 'automation', null, { ran: result.ran, skipped: result.skipped, failed: result.failed, deferred: result.deferred })
+    if (by) audit(app, by, 'automation.evaluated', 'automation', null, { ran: result.ran, skipped: result.skipped, failed: result.failed, deferred: result.deferred, resumed: result.resumed })
     return result
   } finally {
     evaluating = false

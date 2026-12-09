@@ -63,7 +63,7 @@ function Screen() {
 
 // ---- the overview ------------------------------------------------------------------------------------------------------------------------
 
-function SchedulingPanel({ config, lastEvaluation, onEvaluated }: { config: CenterConfig; lastEvaluation: string | null; onEvaluated: () => void }) {
+function SchedulingPanel({ config, lastEvaluation, waiting, onEvaluated }: { config: CenterConfig; lastEvaluation: string | null; waiting: number; onEvaluated: () => void }) {
   const t = useCenterText()
   const language = useCenterLanguage()
   const [working, setWorking] = useState(false)
@@ -90,6 +90,7 @@ function SchedulingPanel({ config, lastEvaluation, onEvaluated }: { config: Cent
       <p className={styles.muted}>
         {fill(t.scheduling.zone, { zone: config.zone })} {lastEvaluation ? fill(t.scheduling.last, { when: moment(lastEvaluation, language) }) : t.scheduling.never}
       </p>
+      {waiting > 0 && <p>{fill(t.scheduling.waiting, { count: waiting })}</p>}
       {config.canManage && (
         <div className={own.toolbar}>
           <AdminButton variant="secondary" type="button" loading={working} loadingLabel={t.scheduling.evaluating} disabled={working} onClick={() => void evaluate()}>
@@ -107,6 +108,7 @@ function SchedulingPanel({ config, lastEvaluation, onEvaluated }: { config: Cent
           {fill(t.scheduling.result, { scheduled: result.scheduled, ran: result.ran, skipped: result.skipped, failed: result.failed, notDue: result.notDue })}
           {result.missedSlots > 0 ? ` ${fill(t.scheduling.missed, { missed: result.missedSlots })}` : ''}
           {result.deferred > 0 ? ` ${fill(t.scheduling.deferred, { count: result.deferred })}` : ''}
+          {result.resumed > 0 ? ` ${fill(t.scheduling.resumed, { count: result.resumed })}` : ''}
           {result.limited ? ` ${t.scheduling.limited}` : ''}
         </p>
       )}
@@ -126,6 +128,7 @@ function OverviewTab({ config, onOpen, onEvaluated }: { config: CenterConfig; on
       <SchedulingPanel
         config={config}
         lastEvaluation={data?.lastEvaluation ?? config.lastEvaluation}
+        waiting={data?.waitingSlots ?? 0}
         onEvaluated={() => {
           overview.reload()
           onEvaluated()

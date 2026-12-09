@@ -5,9 +5,9 @@ Nothing here is done by the code; these are the owner's decisions and steps. The
 ## Before merging
 
 - [ ] Review the branch and decide on the merge order with the other unmerged branches (several feature branches since PROMPT 26 are not merged; migration numbers must be
-      checked against whatever is merged first: this branch adds `0021_automation_center.sql`).
-- [ ] Take a database backup before the first deploy that runs migration 0021. The migration is forward only: an older build refuses to start on a database that has it, and going
-      back means restoring that backup.
+      checked against whatever is merged first: this branch adds `0021_automation_center.sql` and `0022_automation_pending_slots.sql`).
+- [ ] Take a database backup before the first deploy that runs migrations 0021 and 0022. The migrations are forward only: an older build refuses to start on a database that has them, and going
+      back means restoring that backup (migration 0022 only adds the table of waiting slots; what would be lost is those notes).
 - [ ] Run the full checks on the merged result (`npm test`, `npx tsc -b`, `npx oxlint`, `npm run i18n`, `npm run build`, `npm run check:seo`), and the browser journey and audit
       on a scratch server (see TEST_RESULTS.md for the commands).
 
@@ -29,6 +29,7 @@ Nothing here is done by the code; these are the owner's decisions and steps. The
 - [ ] Check the business analytics "Automations" section shows the run.
 - [ ] Confirm an editor account cannot open the Automation Center.
 - [ ] After a day, check that the daily maintenance evaluated the scheduled automations ("Last checked" changes without anyone pressing the button).
+- [ ] The overview shows "Times waiting for the next check…" only while a due time is waiting because a run was still going; it should disappear after the next check (TASK 43). If it stays, look at the automation's runs for one that is stuck "running".
 
 ## Not done by this work
 

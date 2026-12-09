@@ -29,7 +29,7 @@ The Automation Center reuses all of these. It adds no timer, no queue and no sec
 
 `server/src/modules/analytics/automation.ts` builds the `automation` section of the business analytics.
 
-## Tables (migration `0021_automation_center.sql`, additive)
+## Tables (migrations `0021_automation_center.sql` and `0022_automation_pending_slots.sql`, additive)
 
 - `automations`: type, label, status, pause reason, `version`, `params_json`, `config_hash` (sha256 of the canonical configuration), schedule, the approved version and hash,
   owner (whose permissions a scheduled run uses), `active_since`, failure counter, last run and success.
@@ -37,8 +37,9 @@ The Automation Center reuses all of these. It adds no timer, no queue and no sec
   (`running` | `completed` | `skipped` | `failed`), reason code, redacted outcome, counts, who pressed, whose permissions it ran with, times, duration. A unique partial index allows
   one `running` run per automation.
 - `automation_events`: the append-only history (triggers refuse UPDATE and DELETE; only `actor_id` may become NULL when an account is deleted).
+- `automation_pending_slots` (`0022`): the slots that were due while a run of their automation was going and are waiting for a later evaluation: automation, slot (the same ISO instant as `automation_runs.slot`), the configuration hash it was due under, when it was put off; primary key (automation, slot), deleted with the automation. A note is never a run. How they are kept and run: TRIGGER_AND_EXECUTION_MODEL.md, "Slots that wait".
 
-A fresh database and an upgraded one (copied from the migrations before `0021`) are both tested. Like every migration here it is forward only: an older build refuses to start on a
+A fresh database and an upgraded one (copied from the migrations before `0021`, and before `0022`) are both tested. Like every migration here it is forward only: an older build refuses to start on a
 database that has it; going back means restoring the backup taken before the upgrade.
 
 ## The run pipeline
