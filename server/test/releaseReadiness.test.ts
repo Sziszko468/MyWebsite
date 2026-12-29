@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Database } from '../src/db/database.ts'
 import { MIGRATIONS_DIRECTORY, migrate, migrationStatus, readMigrations } from '../src/db/migrate.ts'
-import { backupDatabase, BackupError, NODE_STEPS, verifyBackup } from '../src/modules/backups/local.ts'
+import { backupDatabase, BackupError, NODE_STEPS, verifyBackup } from '../src/modules/backups/singleFile.ts'
 import { evaluateDue, INTERRUPTED_AFTER_MS } from '../src/modules/automation/engine.ts'
 import { acquireEvaluationLock, EVALUATION_LEASE_MS, releaseEvaluationLock } from '../src/modules/automation/lock.ts'
 import { latestSlot } from '../src/modules/automation/schedule.ts'
@@ -602,7 +602,7 @@ describe('publishing the backup: a name is never replaced', () => {
       script,
       `import { existsSync, renameSync, writeFileSync } from 'node:fs'
 import { Database } from ${module('db/database.ts')}
-import { backupDatabase, NODE_STEPS } from ${module('modules/backups/local.ts')}
+import { backupDatabase, NODE_STEPS } from ${module('modules/backups/singleFile.ts')}
 const [source, target, ready, go] = process.argv.slice(2)
 const db = new Database(source)
 const waitForGo = () => {

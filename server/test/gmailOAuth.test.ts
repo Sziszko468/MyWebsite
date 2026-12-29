@@ -136,7 +136,7 @@ describe('the Gmail configuration', () => {
   })
 
   it('keeps the Google Drive backup configuration exactly as it was', () => {
-    const expected = { enabled: true, clientId: DRIVE_ENV.GOOGLE_DRIVE_CLIENT_ID, clientSecret: DRIVE_ENV.GOOGLE_DRIVE_CLIENT_SECRET, refreshToken: DRIVE_ENV.GOOGLE_DRIVE_REFRESH_TOKEN, folderId: 'drive-folder-id', retentionDays: 30, hourUtc: 3 }
+    const expected = { enabled: true, clientId: DRIVE_ENV.GOOGLE_DRIVE_CLIENT_ID, clientSecret: DRIVE_ENV.GOOGLE_DRIVE_CLIENT_SECRET, refreshToken: DRIVE_ENV.GOOGLE_DRIVE_REFRESH_TOKEN, folderId: 'drive-folder-id', retentionDays: 30, hourUtc: 3, encryptionKey: null }
     expect(loadConfig(DRIVE_ENV).backup).toEqual(expected)
     // Gmail variables change nothing about it …
     expect(loadConfig({ ...DRIVE_ENV, ...GMAIL_ENV }).backup).toEqual(expected)
@@ -149,7 +149,7 @@ describe('the Gmail configuration', () => {
     expect(() => loadConfig({ GOOGLE_DRIVE_CLIENT_ID: DRIVE_ENV.GOOGLE_DRIVE_CLIENT_ID })).toThrow(/GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET and GOOGLE_DRIVE_REFRESH_TOKEN must be set together/)
     // What the System page shows about the backup is unchanged, and it shows nothing of Gmail's secrets.
     const shown = redactedConfig(loadConfig({ ...production, ...DRIVE_ENV, ...GMAIL_ENV }))
-    expect(shown.googleDriveBackup).toEqual({ enabled: true, credentials: 'set', folderIdSet: true, retentionDays: 30, hourUtc: 3 })
+    expect(shown.googleDriveBackup).toEqual({ enabled: true, credentials: 'set', folderIdSet: true, retentionDays: 30, hourUtc: 3, encrypted: false })
     for (const secret of [CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN, ACCOUNT]) expect(JSON.stringify(shown), secret).not.toContain(secret)
   })
 })

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { readMigrations } from '../src/db/migrate.ts'
 import { FakeGoogle, GMAIL_ENV, SECRETS, CLIENT_ID, ACCOUNT, filePart, gmailMessage, multipart, textPart } from './gmailKit.ts'
 import { contact, quote, startServer, type TestServer } from './helpers.ts'
 
@@ -412,6 +413,7 @@ describe('what is never said', () => {
     const system = await t.call('GET', '/api/admin/system', t.admin)
     expect(system.json.data.config).toMatchObject({ emailProvider: 'file', googleDriveBackup: { enabled: true, credentials: 'set' }, gmail: { enabled: true, credentials: 'set', accountEmailSet: true, problems: [] } })
     expect(system.text).not.toContain(ACCOUNT)
-    expect(system.json.data.migrations).toMatchObject({ current: 30, latest: 30, pending: 0 })
+    const latest = readMigrations().at(-1)!.version
+    expect(system.json.data.migrations).toMatchObject({ current: latest, latest, pending: 0 })
   })
 })

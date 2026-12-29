@@ -1,138 +1,252 @@
-import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, rmSync, statSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Database } from '../../db/database.ts'
-import { randomToken } from '../../lib/crypto.ts'
+import type { Clock } from '../../lib/time.ts'
+import { createBackupSet, DATABASE_NAME, ENCRYPTED_SUFFIX, MANIFEST_NAME, sha256Of, type BackupSummary, type Manifest } from './artifacts.ts'
+import { BackupCryptoError, decryptBackup, isEncryptedBackup, keyIdOf } from './crypto.ts'
 
 /**
- * The operator's backup (`cli.ts backup <file>`): a consistent single-file copy of the live database, made while the server runs (`VACUUM INTO` reads one consistent snapshot, WAL
- * included, which a copy of the main file alone would not).
+ * Backups on a plain folder: the same files, in the same format, as the ones sent to Google Drive. This is what a restore drill uses
+ * (download the day's folder from Drive, or make one here with `backup create`), and the commands behind it:
  *
- * What makes the file at `target` trustworthy (TASK 46 and 46.1): it appears there only when it is complete and has been opened and checked, and it never replaces a file. The copy is
- * written under a name of its own (`<target>.<random>.partial`) in the same folder, checked (SQLite's integrity check, no broken foreign key, the same migrations as the source), written
- * through to the disk, and then published with a hard link, which is atomic and fails when the name is taken: of several backups that race for one name, exactly one gets it. A copy that
- * fails a step is removed; one cut short by a killed process or a power cut stays under the `.partial` name, which nothing mistakes for a backup. The filesystem of the target's folder
- * has to support hard links; where it does not, the backup fails and says so.
+ *   - `writeBackupToDirectory`: a backup into a new, empty folder.
+ *   - `verifyBackupDirectory`: every file in the manifest is there, its size and SHA-256 are right, the database is a whole SQLite file.
+ *   - `restoreBackup`: verifies, then writes the database (and the pictures) to NEW paths. It never overwrites anything and refuses the
+ *     paths it is told are protected (the live database), so a drill cannot touch production by a slip of a path.
+ *   - `decryptFile`: one encrypted file, by hand.
  *
- * This opens nothing for writing and applies no migration: a backup of an older database is a backup of that older database (see `cli.ts`).
+ * Problems are reported by file name (a name in a backup is not a secret) and never by content.
  */
 
-export interface BackupResult {
-  target: string
-  bytes: number
-  /** The migrations the copy records (the schema version is the highest of them). */
-  migrations: number
-  /** The highest migration version the copy records. */
-  schemaVersion: number
-  /** Temporary names that could not be removed after the backup was published (the backup itself is complete). Normally empty. */
-  leftovers: string[]
-}
-
-export class BackupError extends Error {
-  constructor(message: string) {
+export class RestoreError extends Error {
+  readonly problems: readonly string[]
+  constructor(message: string, problems: readonly string[] = []) {
     super(message)
-    this.name = 'BackupError'
+    this.name = 'RestoreError'
+    this.problems = problems
   }
 }
 
-/** What publishing a finished copy asks of the filesystem. Separate so that a test can stop between the checks and the publication, or make a step fail; the command uses `NODE_STEPS`. */
-export interface PublishSteps {
-  /** Writes the file's data through to the disk (SQLite does not do that for a `VACUUM INTO` copy). */
-  flush(path: string): void
-  /** Gives the finished copy a second name. Atomic, and it never replaces: when something has that name already it fails with `EEXIST`. */
-  link(existing: string, name: string): void
-  /** Removes a name. One that is not there is not an error. */
-  remove(path: string): void
+const hasUnsafeSegment = (name: string): boolean => isAbsolute(name) || name.includes('\\') || name.split('/').some((part) => part === '' || part === '.' || part === '..')
+
+/** Writes a backup into a folder that does not exist yet, or is empty. */
+export async function writeBackupToDirectory(options: { db: Database; mediaDir: string; key: Buffer | null; clock: Clock; directory: string }): Promise<BackupSummary & { directory: string; files: string[] }> {
+  const directory = resolve(options.directory)
+  if (existsSync(directory) && readdirSync(directory).length > 0) throw new RestoreError(`${directory} is not empty; choose a new folder.`)
+  mkdirSync(directory, { recursive: true })
+  const set = createBackupSet({ db: options.db, mediaDir: options.mediaDir, key: options.key, clock: options.clock })
+  const written: string[] = []
+  for await (const file of set.files()) {
+    if (hasUnsafeSegment(file.storedName)) throw new RestoreError('A file name in the backup is not acceptable.')
+    const path = join(directory, ...file.storedName.split('/'))
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, file.stored)
+    written.push(file.storedName)
+  }
+  return { ...set.summary(), directory, files: written }
 }
 
-export const NODE_STEPS: PublishSteps = {
-  flush(path) {
-    const file = openSync(path, 'r+')
-    try {
-      fsyncSync(file)
-    } finally {
-      closeSync(file)
+export interface BackupReport {
+  ok: boolean
+  /** Every problem makes the backup unusable as it is. */
+  problems: string[]
+  /** Things worth knowing that do not make it unusable (a file that is not in the manifest). */
+  warnings: string[]
+  manifest: Manifest | null
+  encrypted: boolean
+  keyId: string | null
+  files: number
+  databaseBytes: number
+}
+
+interface Loaded {
+  report: BackupReport
+  /** Plaintext of the database and of every picture, by manifest name; only for a backup that passed. */
+  contents: Map<string, Buffer>
+}
+
+function locate(directory: string, name: string): string | null {
+  const plain = join(directory, ...name.split('/'))
+  if (existsSync(plain)) return plain
+  const encrypted = `${plain}${ENCRYPTED_SUFFIX}`
+  return existsSync(encrypted) ? encrypted : null
+}
+
+function walk(directory: string, prefix = ''): string[] {
+  const names: string[] = []
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) names.push(...walk(join(directory, entry.name), `${prefix}${entry.name}/`))
+    else if (entry.isFile()) names.push(`${prefix}${entry.name}`)
+  }
+  return names
+}
+
+function isManifest(value: unknown): value is Manifest {
+  const m = value as Partial<Manifest> | null
+  return typeof m === 'object' && m !== null && m.format === 1 && typeof m.encrypted === 'boolean' && typeof m.database === 'object' && m.database !== null && Array.isArray(m.media)
+}
+
+function readBackup(directory: string, key: Buffer | null): Loaded {
+  const problems: string[] = []
+  const warnings: string[] = []
+  const contents = new Map<string, Buffer>()
+  const report: BackupReport = { ok: false, problems, warnings, manifest: null, encrypted: false, keyId: null, files: 0, databaseBytes: 0 }
+  const root = resolve(directory)
+  if (!existsSync(root) || !statSync(root).isDirectory()) {
+    problems.push('The backup folder does not exist.')
+    return { report, contents }
+  }
+
+  /** Reads a stored file; decrypts it if it is encrypted. Null (with the problem recorded) when it cannot be read. */
+  const open = (path: string, label: string): Buffer | null => {
+    const bytes = readFileSync(path)
+    if (!isEncryptedBackup(bytes)) return bytes
+    if (!key) {
+      problems.push(`${label}: the backup is encrypted; the key (BACKUP_ENCRYPTION_KEY) is needed.`)
+      return null
     }
-  },
-  link: linkSync,
-  remove: (path) => rmSync(path, { force: true }),
-}
+    try {
+      return decryptBackup(key, bytes)
+    } catch (error) {
+      problems.push(`${label}: ${error instanceof BackupCryptoError ? error.message : 'it could not be decrypted.'}`)
+      return null
+    }
+  }
 
-/** Opens the copy read-only and checks it. Returns what it holds, or throws a BackupError that says what is wrong. */
-export function verifyBackup(path: string): { migrations: number; schemaVersion: number } {
-  let copy: DatabaseSync | null = null
+  const manifestPath = locate(root, MANIFEST_NAME)
+  if (!manifestPath) {
+    problems.push(`${MANIFEST_NAME}: missing (it lists every file; without it the backup cannot be checked).`)
+    return { report, contents }
+  }
+  const manifestBytes = open(manifestPath, MANIFEST_NAME)
+  if (!manifestBytes) return { report, contents }
+  let manifest: unknown
   try {
-    copy = new DatabaseSync(path, { readOnly: true })
-    const integrity = copy.prepare('PRAGMA integrity_check').all() as Array<{ integrity_check: string }>
-    if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok') throw new BackupError('the copy failed SQLite\'s integrity check')
-    const broken = copy.prepare('PRAGMA foreign_key_check').all()
-    if (broken.length > 0) throw new BackupError(`the copy has ${broken.length} row(s) that break a foreign key`)
-    const table = copy.prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()
-    if (!table) throw new BackupError('the copy has no schema_migrations table: it is not a database of this application')
-    const row = copy.prepare('SELECT COUNT(*) AS migrations, COALESCE(MAX(version), 0) AS version FROM schema_migrations').get() as { migrations: number; version: number }
-    return { migrations: Number(row.migrations), schemaVersion: Number(row.version) }
-  } catch (error) {
-    if (error instanceof BackupError) throw error
-    throw new BackupError(`the copy could not be read: ${error instanceof Error ? error.message : String(error)}`)
-  } finally {
+    manifest = JSON.parse(manifestBytes.toString('utf8'))
+  } catch {
+    manifest = null
+  }
+  if (!isManifest(manifest)) {
+    problems.push(`${MANIFEST_NAME}: not a manifest this program wrote.`)
+    return { report, contents }
+  }
+  report.manifest = manifest
+  report.encrypted = manifest.encrypted
+  report.keyId = manifest.keyId
+  if (manifest.encrypted && key && manifest.keyId !== null && manifest.keyId !== keyIdOf(key)) warnings.push('The key given is not the one named in the manifest.')
+
+  const entries = [manifest.database, ...manifest.media]
+  for (const entry of entries) {
+    const name = typeof entry?.name === 'string' ? entry.name : ''
+    if (name === '' || hasUnsafeSegment(name) || (name !== DATABASE_NAME && !name.startsWith('media/'))) {
+      problems.push(`${name || '(no name)'}: the manifest names a file this program would never write.`)
+      continue
+    }
+    const path = locate(root, name)
+    if (!path) {
+      problems.push(`${name}: missing.`)
+      continue
+    }
+    const plain = open(path, name)
+    if (!plain) continue
+    if (plain.byteLength !== entry.size) problems.push(`${name}: the size is ${plain.byteLength}, the manifest says ${entry.size}.`)
+    else if (sha256Of(plain) !== entry.sha256) problems.push(`${name}: the SHA-256 is not the one in the manifest (the file was changed or damaged).`)
+    else contents.set(name, plain)
+    if (manifest.encrypted !== isEncryptedBackup(readFileSync(path))) warnings.push(`${name}: stored ${manifest.encrypted ? 'without' : 'with'} encryption although the manifest says the opposite.`)
+  }
+
+  const known = new Set(entries.flatMap((entry) => (typeof entry?.name === 'string' ? [entry.name, `${entry.name}${ENCRYPTED_SUFFIX}`] : [])))
+  known.add(MANIFEST_NAME).add(`${MANIFEST_NAME}${ENCRYPTED_SUFFIX}`)
+  for (const name of walk(root)) if (!known.has(name)) warnings.push(`${name}: not in the manifest (ignored).`)
+
+  // The database must be a whole SQLite file, not only the right bytes: open it read-only and let SQLite check itself.
+  const database = contents.get(DATABASE_NAME)
+  if (database) {
+    report.databaseBytes = database.byteLength
+    const scratch = mkdtempSync(join(tmpdir(), 'cc-backup-verify-'))
     try {
-      copy?.close()
+      const file = join(scratch, DATABASE_NAME)
+      writeFileSync(file, database)
+      const db = new DatabaseSync(file, { readOnly: true })
+      try {
+        const integrity = (db.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined)?.integrity_check
+        if (integrity !== 'ok') problems.push(`${DATABASE_NAME}: SQLite's own integrity check did not say ok.`)
+        const version = (db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number | null } | undefined)?.version ?? null
+        if (version === null) problems.push(`${DATABASE_NAME}: it has no migration history, so it is not this application's database.`)
+        else if (version !== manifest.schemaVersion) warnings.push(`${DATABASE_NAME}: schema version ${version}, the manifest says ${manifest.schemaVersion}.`)
+      } finally {
+        db.close()
+      }
     } catch {
-      // Already closed.
+      problems.push(`${DATABASE_NAME}: SQLite could not open it.`)
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
     }
   }
+
+  report.files = contents.size
+  report.ok = problems.length === 0
+  return { report, contents }
+}
+
+/** Checks a backup folder (downloaded from Drive, or made by `writeBackupToDirectory`) without changing anything. */
+export function verifyBackupDirectory(directory: string, key: Buffer | null): BackupReport {
+  return readBackup(directory, key).report
+}
+
+export interface RestoreResult {
+  database: string
+  databaseBytes: number
+  media: { directory: string; files: number } | null
 }
 
 /**
- * Gives the checked copy the name the operator asked for. A hard link is atomic and refuses a name that is taken. `rename` replaces a file that is there, and looking first and renaming
- * then leaves a gap in which another backup can take the name, so there is deliberately no fallback.
+ * Restores a verified backup to NEW paths. The database goes to `target` (written beside it first and renamed, so a half-written file is
+ * never at `target`); the pictures, if `mediaTarget` is given, into that folder. Nothing that exists is overwritten, and a path in
+ * `protectedPaths` (the live database's) is refused whatever else is true: a restore drill happens in an empty scratch place.
  */
-function publish(partial: string, target: string, steps: PublishSteps): void {
-  try {
-    steps.link(partial, target)
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code ?? 'unknown error'
-    if (code === 'EEXIST') throw new BackupError(`${target} already exists (it appeared while the backup was being made); it was not replaced.`)
-    throw new BackupError(`the backup could not be published at ${target}: the filesystem did not make a hard link (${code}). Nothing was written there; use a folder on a filesystem with hard links, such as NTFS or ext4.`)
-  }
-}
+export function restoreBackup(options: { directory: string; key: Buffer | null; target: string; mediaTarget?: string; protectedPaths?: readonly string[] }): RestoreResult {
+  const target = resolve(options.target)
+  const same = (path: string) => normalize(path).toLowerCase() === normalize(target).toLowerCase()
+  if ((options.protectedPaths ?? []).some((path) => path !== ':memory:' && same(resolve(path)))) throw new RestoreError('That is the live database. A restore never writes to it: restore to a new file.')
+  if (existsSync(target) || existsSync(`${target}-wal`) || existsSync(`${target}-shm`)) throw new RestoreError(`${target} already exists; a restore never overwrites. Choose a new file.`)
+  const mediaTarget = options.mediaTarget ? resolve(options.mediaTarget) : null
+  if (mediaTarget && existsSync(mediaTarget) && readdirSync(mediaTarget).length > 0) throw new RestoreError(`${mediaTarget} is not empty; choose a new folder.`)
 
-/** Removes this backup's own temporary name and whatever SQLite made beside it. Returns what could not be removed and never throws, so the reason a backup failed is not lost. */
-function removeCopy(partial: string, steps: PublishSteps): string[] {
-  const left: string[] = []
-  for (const suffix of ['', '-wal', '-shm', '-journal']) {
-    try {
-      steps.remove(`${partial}${suffix}`)
-    } catch {
-      left.push(`${partial}${suffix}`)
-    }
-  }
-  return left
-}
+  const { report, contents } = readBackup(options.directory, options.key)
+  if (!report.ok) throw new RestoreError('The backup did not pass its checks, so nothing was restored.', report.problems)
+  const database = contents.get(DATABASE_NAME)
+  if (!database) throw new RestoreError('The backup has no database.')
 
-/** Writes a verified copy of the database to `target`, which must not exist and is never replaced. Never changes the source. */
-export function backupDatabase(db: Database, target: string, steps: PublishSteps = NODE_STEPS): BackupResult {
-  // Only to refuse early, before a copy is made. It is not the guarantee: something can appear after this line, and `publish` is what refuses that.
-  if (existsSync(target)) throw new BackupError(`${target} already exists; choose a new file name.`)
-  let source: { migrations: number; version: number } | undefined
-  try {
-    source = db.get<{ migrations: number; version: number }>('SELECT COUNT(*) AS migrations, COALESCE(MAX(version), 0) AS version FROM schema_migrations')
-  } catch {
-    throw new BackupError('the database has no schema_migrations table: it is not a database of this application (is DATABASE_PATH right?)')
-  }
   mkdirSync(dirname(target), { recursive: true })
-  const partial = `${target}.${randomToken(6)}.partial`
-  try {
-    db.run('VACUUM INTO ?', [partial])
-    const copy = verifyBackup(partial)
-    if (source && (copy.migrations !== Number(source.migrations) || copy.schemaVersion !== Number(source.version))) throw new BackupError('the copy does not record the same migrations as the database')
-    steps.flush(partial)
-    const bytes = statSync(partial).size
-    publish(partial, target, steps)
-    // The copy now has two names; this takes the temporary one away. It cannot fail the backup: that is published.
-    return { target, bytes, migrations: copy.migrations, schemaVersion: copy.schemaVersion, leftovers: removeCopy(partial, steps) }
-  } catch (error) {
-    removeCopy(partial, steps)
-    throw error
+  const partial = `${target}.restoring-${process.pid}`
+  writeFileSync(partial, database, { flag: 'wx' })
+  renameSync(partial, target)
+
+  let media: RestoreResult['media'] = null
+  if (mediaTarget) {
+    let files = 0
+    for (const [name, bytes] of contents) {
+      if (!name.startsWith('media/')) continue
+      const path = join(mediaTarget, ...name.slice('media/'.length).split('/'))
+      if (!path.startsWith(`${mediaTarget}${sep}`)) throw new RestoreError('A picture name leads outside the folder.')
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, bytes, { flag: 'wx' })
+      files += 1
+    }
+    media = { directory: mediaTarget, files }
   }
+  return { database: target, databaseBytes: database.byteLength, media }
+}
+
+/** Decrypts one file, the way the documentation says to do it by hand; writes a new file only. */
+export function decryptFile(input: string, output: string, key: Buffer): { bytes: number } {
+  const out = resolve(output)
+  if (existsSync(out)) throw new RestoreError(`${out} already exists; choose a new file name.`)
+  const plain = decryptBackup(key, readFileSync(resolve(input)))
+  mkdirSync(dirname(out), { recursive: true })
+  writeFileSync(out, plain, { flag: 'wx' })
+  return { bytes: plain.byteLength }
 }
