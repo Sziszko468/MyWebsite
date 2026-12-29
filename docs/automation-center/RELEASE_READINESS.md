@@ -16,7 +16,7 @@ taken with the fixed command restores into a working application. The conditions
 1. **The migration lineages must be merged first, if production has migration 30.** This branch refuses to start on a database that records a migration it does not have
    (`deployment/render-cloudflare` has `0030_gmail_messages.sql`). Whether production has it is not known to this audit (production was not inspected). See "Compatibility and rollback".
 2. **A verified backup is taken before the first start of the new build** and a restore drill is done once on a scratch path (procedure below). Since TASK 46 the backup command is
-   correct for that purpose; before it was not (finding 1).
+   correct for that purpose; before it was not (finding 1). The folder it writes to must support hard links (finding 15): run it once on the instance to see that it succeeds there.
 3. **One instance at a time.** The lock and SQLite coordinate processes on one machine and one disk. Do not run two instances on two hosts.
 4. **The owner knows what "forward only" means here:** going back is "restore the backup", and everything written after the backup is lost. An older build never reverses a migration;
    it refuses to start on a newer database.
@@ -34,7 +34,7 @@ Severities are for operating the system, not for security (the security audit is
 | --- | --- | --- | --- | --- |
 | 1 | **High** | `server/src/cli.ts` (`backup`, before the change at line 176 of HEAD) | The command line backup opened the database through the same path as every other command, which **applies pending migrations first**, then copied. The documented update sequence ("pull the new code, `npm run server:backup`, restart") therefore backed up the already-upgraded database: the "backup before the upgrade" did not exist, and restoring it after a bad upgrade restored the new schema. Reproduced by a probe: a database at schema 21 was migrated to 23 by `backup`, and the copy was 23. | **Fixed.** `backup` is handled before the database is opened for migration, applies none, and says so (`cli.ts:120-135`). Tested with the real command line tool. |
 | 2 | Medium | `server/src/modules/system/maintenance.ts` | The maintenance reported `failed: true` for a refused evaluation (another one holds the lock: nothing is wrong) and for a failed one alike, and the removal of old runs sat in the same `try` as the evaluation, so a refused or failed evaluation also skipped the purge. | **Fixed.** Two separate `try` blocks; `reason: 'already_evaluating' \| 'error' \| null` tells them apart; the message of an error is never logged, only its kind (`maintenance.ts:55, 66-87`). |
-| 3 | Low–Medium | `VACUUM INTO` target in the CLI backup | A `VACUUM INTO` that is killed or fails (full disk) leaves a **partial file at the target name** (probe: 5,050,368 bytes of a 246,382,592-byte database), and nothing checked the copy. A partial file named like a backup is the worst kind of backup: it looks like one. | **Fixed.** `server/src/modules/backups/local.ts`: written to `<target>.<random>.partial`, opened read-only and checked (`integrity_check` exactly one row `ok`, `foreign_key_check` empty, `schema_migrations` present), compared with the source's migration count and highest version, and renamed only then; on any failure the partial and its `-wal`/`-shm`/`-journal` are removed (`local.ts:61-84`). A target that exists is never replaced; a `DATABASE_PATH` that points at no database is refused (an empty database used to be created and backed up). |
+| 3 | Low–Medium | `VACUUM INTO` target in the CLI backup | A `VACUUM INTO` that is killed or fails (full disk) leaves a **partial file at the target name** (probe: 5,050,368 bytes of a 246,382,592-byte database), and nothing checked the copy. A partial file named like a backup is the worst kind of backup: it looks like one. | **Fixed.** `server/src/modules/backups/local.ts`: written to `<target>.<random>.partial`, opened read-only and checked (`integrity_check` exactly one row `ok`, `foreign_key_check` empty, `schema_migrations` present), compared with the source's migration count and highest version, and given the target name only then (by a hard link, finding 15); on any failure the partial and its `-wal`/`-shm`/`-journal` are removed (`local.ts:114-139`). A `DATABASE_PATH` that points at no database is refused (an empty database used to be created and backed up). |
 | 4 | Low–Medium | `server/src/db/migrate.ts` | Two starts at once on one file: the loser read the list of applied migrations before the winner committed, tried to apply migration 1 again and reported "Migration 1 (init) failed and was rolled back: table admin_users already exists", a **misleading message** that looks like a broken migration (probe P2). The data was never at risk (the transaction rolled back). | **Fixed.** Inside the migration's own transaction (`BEGIN IMMEDIATE`) the runner asks again whether that version is recorded: same checksum, skip; other checksum, refuse with "another process applied it with different contents" (`migrate.ts:97-121`). |
 | 5 | **High, if production has migration 30; none otherwise** | migration lineage | `main` has 0001–0008; `deployment/render-cloudflare` has 0001–0008 and `0030_gmail_messages.sql` (no common migration after 0008); `feature/consultation-booking` has `0040_…`; this branch has 0001–0023. This branch alone refuses a database that has 30. A merged chain applies 9–23 after 30 (the runner applies what is missing, in order, and does not require the numbers to be contiguous; tested). | **Documented, owner decision.** Merge before deploying; never renumber or edit an applied migration. |
 | 6 | Medium | `maintenance.ts:60-66` | The steps before the Automation Center step (expired sessions, tokens, assistant purge, proposals) are not isolated: an exception in one of them aborts the whole run, including the Automation Center step. `main.ts:82-89` catches it and logs "maintenance failed", and the next run is a day later. | **Documented.** Not changed: those steps belong to other features and have not failed; the Automation Center can still be evaluated by the button. |
@@ -46,6 +46,7 @@ Severities are for operating the system, not for security (the security audit is
 | 12 | Low | `engine.ts:29`, `engine.ts:367` | One evaluation can run 20 checks of up to 5 seconds each, synchronously, in the one Node process: up to about 100 seconds in which the server answers no request. Checks are bounded reads and take milliseconds in the tests; the bound is the worst case. | **Documented.** |
 | 13 | Low | `GET /overview`, `GET /runs` | Reads that call `recoverInterrupted` and so may write (close a run that has been "running" for more than ten minutes). Idempotent and conditional. | **Documented.** |
 | 14 | Low | waiting slots | A slot that waited runs as its first attempt in the next evaluation after its automation is free (at most one per automation per evaluation); with a daily maintenance it can be a day late. Never run twice. | **Documented** (already in `TRIGGER_AND_EXECUTION_MODEL.md`). |
+| 15 | Medium | `server/src/modules/backups/local.ts` (TASK 46.1, found reviewing TASK 46) | The publication of TASK 46 looked for the target and then renamed onto it. The two steps are not one: of two backups writing to the same name, both could find it free, and the second `rename` **silently replaced** the first backup (on NTFS and on POSIX `rename` replaces a file that is there). The same gap would replace any file created at that name in between. | **Fixed (TASK 46.1).** The verified copy is flushed to disk and published with a hard link, which is atomic and fails when the name is taken; there is no fallback (`local.ts:90-99`). See "How the copy gets its name". |
 
 No Critical finding. Nothing found loses or corrupts data on the paths the Automation Center owns.
 
@@ -108,12 +109,31 @@ backup (same method, finding 8). Media (pictures) are separate files in `MEDIA_D
 log, administrators and sessions. Test: with a running server, an approved automation, a manual run "in progress", a waiting slot and a held evaluation lock, the CLI backup was made
 by a separate process; every one of nine tables compared row for row with the live database.
 
-**Partial files.** A copy is written as `<target>.<random>.partial` in the target's folder and renamed only after the checks pass (finding 3). A `.partial` file left by a killed
-backup is junk: delete it, never restore from it. Tests: a failing copy, a cut-short copy, a file that is not SQLite, a copy of another schema version, an existing target, a target
-that appears meanwhile, a database without `schema_migrations`: none leaves a file at the target or anything beside it.
+**Partial files.** A copy is written as `<target>.<random>.partial` in the target's folder and gets the target name only after the checks pass (finding 3). A `.partial` file left by a
+killed backup is junk: delete it, never restore from it. Tests: a failing copy, a cut-short copy, a file that is not SQLite, a copy of another schema version, an existing target, a
+database without `schema_migrations`: none leaves a file at the target or anything beside it.
+
+**How the copy gets its name (TASK 46.1).** `VACUUM INTO` writes the partial file; it is opened read-only and checked; its data is flushed to disk (`fsync`, which SQLite does not do
+for a `VACUUM INTO` copy); then `link(partial, target)` gives it the target name; then the temporary name is removed. `link` is one atomic step that fails with `EEXIST` when anything
+has the name, so **of any number of backups racing for one name exactly one publishes, and no file is ever replaced**. An earlier look for the target only saves making a copy that
+could not be published; the guarantee does not rest on it.
+
+- **Requirement:** the filesystem of the target's folder must support hard links (NTFS: verified here; ext4 and other Linux filesystems support `link`, **not verified on Linux or on
+  Render's disk**). FAT and exFAT do not; some network filesystems do not.
+- **Where it cannot link,** the backup fails with `the filesystem did not make a hard link (<code>)`, writes nothing at the name and removes its copy. There is no weaker fallback
+  (no `rename`, no copy), on purpose.
+- **A loser** fails with `… already exists (it appeared while the backup was being made); it was not replaced.` and removes only its own temporary files.
+- **If the temporary name cannot be removed** after a successful publication (another program holding it), the backup is still reported as made, and a line on stderr names the file
+  to delete. It is a second name of the backup itself, not a second copy.
+- **Remaining limits:** the folder entry is not flushed (after a power cut the name may be missing; it cannot point at half a file on a filesystem that honours `fsync`, and no power
+  cut was tested); a stale `-journal` or `-wal` left beside the target name by some earlier, unrelated database is not looked for; someone with write access to the folder can still
+  replace or delete the file afterwards.
+- **Tests:** two publications interleaved deterministically in one process (the second completes between the first one's checks and its publication), and **four separate processes**
+  held at a barrier until all four have written and checked their copies, then released together: one publishes, three are refused, the file holds the winner's data, nothing else is
+  left. Also: an existing file kept byte for byte, a file appearing after verification, three "no hard links" error codes, the flush order and its failure, a failing clean-up.
 
 **Failures are visible.** The command exits 1 with a one-line reason (`There is no database at …`, `… already exists`, `the copy failed SQLite's integrity check`, `… does not record
-the same migrations`); on success it prints two lines, `Backup written to <file> (<bytes> bytes).` (as before) and `The copy was opened and checked; no migration was applied (schema version N, M migrations).`
+the same migrations`, `… did not make a hard link`); on success it prints two lines, `Backup written to <file> (<bytes> bytes).` (as before) and `The copy was opened and checked; no migration was applied (schema version N, M migrations).`
 The Drive scheduler logs an error and e-mails the owner (`googleDrive.ts:165-180`) and logs success; it does not verify the snapshot.
 
 **Retention.** The local command has none: files are the operator's to rotate (a backup holds data the application has since deleted; keep the lifetime in line with
@@ -213,6 +233,8 @@ and the old process's lock and the new one's evaluation exclude each other; a ne
 | A run stays "running" | the process died during it | after ten minutes the next evaluation, or any read of the overview or runs, closes it as `interrupted`; nothing to do |
 | Maintenance log: `failed: true, reason: 'error'` | a step failed | read the log line before it (the kind of error, not its text); the evaluation and the purge fail independently; retry by the button |
 | A `*.partial` file beside a backup | a backup was killed | delete it; never restore from it; run the backup again |
+| `backup`: "… already exists (it appeared while the backup was being made); it was not replaced" | another backup (or something else) took that name first | nothing was lost; keep the file that is there, or run again with another name |
+| `backup`: "the filesystem did not make a hard link (…)" | the target's folder cannot publish atomically | write the backup to a folder on a filesystem with hard links, then copy it where it is wanted |
 | The disk is full | a backup fails cleanly; the application's own writes fail | free space; a backup needs about the size of the database |
 
 ## What was not done
@@ -222,7 +244,8 @@ switched to or edited (other branches were read with `git show` and `git ls-tree
 historical migration was modified. No real e-mail, Anthropic call or Google call. The scheduler, worker or queue the brief forbids were not added.
 
 Not verified: a copy of the real production database or its size; the real `0030` file; Render's own behaviour (instances, disk, deploy overlap, restart frequency, whether the disk is
-snapshotted); an operating-system crash or power cut; the Google Drive backup against Google; the real maintenance over a real day; Safari, Firefox and a physical phone.
+snapshotted); an operating-system crash or power cut; the hard link publication on Linux, ext4 or Render's disk (tested on Windows NTFS only); the Google Drive backup against Google;
+the real maintenance over a real day; Safari, Firefox and a physical phone.
 
 ## Owner actions
 

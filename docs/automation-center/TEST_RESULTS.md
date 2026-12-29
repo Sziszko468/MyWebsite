@@ -210,6 +210,27 @@ the purge to it). The two lock assertions in `automationLock.test.ts` now includ
 The journey and the audit ran before the last change of the command's output line, which neither of them calls. What TASK 46 did not verify is listed in `RELEASE_READINESS.md`, "What was
 not done": no production or real database, no Render behaviour, no power cut or operating-system crash, no real Google Drive call, no second browser engine.
 
+## TASK 46.1: the backup takes its name atomically and never replaces a file
+
+The defect (found in a read-only review of the TASK 46 commit): `backupDatabase` looked for the target and then renamed the verified copy onto it. Between the two, another backup could
+publish under the same name, and the `rename` replaced it without a word (checked here on NTFS: `rename` onto an existing file succeeds and its content is gone; `link` onto it fails
+with `EEXIST`). Now the copy is flushed to disk and published with a hard link; there is no fallback. The mechanism, its filesystem requirement and what remains open are in
+`RELEASE_READINESS.md`, "How the copy gets its name".
+
+| Check | Result |
+| --- | --- |
+| New tests in `server/test/releaseReadiness.test.ts` (10: two publications interleaved in one process; **four separate processes** released from a barrier after all four have written and checked their copies; an existing file kept byte for byte; a file that appears after verification, with only the loser's own files removed and another run's `.partial` left alone; a filesystem without hard links, three error codes; the flush before the name and its failure; a temporary name that cannot be removed; the successful publication) | **36 / 36** in the file (26 before). No sleeps decide anything: the processes wait on a signal file |
+| Mutation check (scratch script, 10 faults in `local.ts`: publication by `rename`; the old look-then-rename; a `rename` fallback; a taken name reported as unsupported; the name given before verification; no flush; the temporary name kept; a failed copy kept; a clean-up that throws; the side files not cleaned; file restored and compared byte for byte) | **10 / 10 caught** |
+| Release readiness, command line process, migration (`database`), evaluation lock, Automation Center, security and Drive backup test files together | 7 files, **198 / 198** |
+| `npx tsc -b`, `npx oxlint` | exit 0, exit 0 |
+| `npm run i18n` | OK: 0 errors, 0 warnings; Hunspell HU, EN, NL: 0 words not found (the Automation Center dictionary's own script still lists its 28 older findings; no screen text changed) |
+| `npm run build` (API build for the scratch server, then plain), `npm run check:seo` | exit 0, 130 pages; OK: 131 files, 100 indexable, 31 noindex |
+| `npx vitest run` (whole suite) | 195 files, **4327 / 4327** on the first run (4317 before: the 10 new tests); no flaky failure this time |
+| `tools/e2e/automation-center-journey.cjs`, `tools/audit/audit-automation-center.cjs` | 24 / 24; 480 views, 0 findings |
+
+Not verified: the hard link publication on Linux, ext4 or Render's disk (Windows NTFS only; no Linux environment was available), a power cut between the flush and the name, and a real
+filesystem without hard links (the refusal is tested with an injected error).
+
 ## Defects found and fixed during verification
 
 | Found by | Defect | Fix |

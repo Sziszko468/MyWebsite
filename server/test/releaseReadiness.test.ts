@@ -1,13 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Database } from '../src/db/database.ts'
 import { MIGRATIONS_DIRECTORY, migrate, migrationStatus, readMigrations } from '../src/db/migrate.ts'
-import { backupDatabase, BackupError, verifyBackup } from '../src/modules/backups/local.ts'
+import { backupDatabase, BackupError, NODE_STEPS, verifyBackup } from '../src/modules/backups/local.ts'
 import { evaluateDue, INTERRUPTED_AFTER_MS } from '../src/modules/automation/engine.ts'
 import { acquireEvaluationLock, EVALUATION_LEASE_MS, releaseEvaluationLock } from '../src/modules/automation/lock.ts'
 import { latestSlot } from '../src/modules/automation/schedule.ts'
@@ -534,6 +534,239 @@ describe('the backup', () => {
     expect(again.stderr).toMatch(/already exists/)
     expect(readFileSync(earlier, 'utf8')).toBe('an earlier backup')
     expect(runTool(CLI, ['backup'], path).status).toBe(1)
+  })
+})
+
+// ---- publishing the backup (TASK 46.1) ----------------------------------------------------------------------------------------------------
+
+describe('publishing the backup: a name is never replaced', () => {
+  const migrationCount = readMigrations().length
+  const SENTINEL = Buffer.from('somebody else\u0000wrote this: \u00ff\u00fe, and it stays as it is')
+
+  /** A migrated database that says whose it is, so that a published backup can be traced to the one that made it. */
+  function marked(marker: string): Database {
+    const db = open(join(folder(), `${marker}.sqlite`))
+    migrate(db, new TestClock())
+    db.run("INSERT INTO settings (key, value, updated_at) VALUES ('release.writer', ?, ?)", [marker, NOW])
+    return db
+  }
+  const markerOf = (path: string): string => peek(path).one<{ value: string }>("SELECT value FROM settings WHERE key = 'release.writer'").value
+  const withLink = (link: (from: string, to: string) => void) => ({ ...NODE_STEPS, link })
+  const failureOf = (work: () => unknown): Error => {
+    try {
+      work()
+    } catch (error) {
+      return error as Error
+    }
+    throw new Error('it did not fail')
+  }
+  const codeError = (code: string) => Object.assign(new Error(`${code} from the filesystem`), { code })
+
+  it('gives the name to exactly one of two backups that have both written and checked their copy, and the other cannot replace it', () => {
+    const directory = folder()
+    const target = join(directory, 'backup.sqlite')
+    const first = marked('first')
+    const second = marked('second')
+    let winner: Buffer | null = null
+    const failure = failureOf(() =>
+      backupDatabase(first, target, withLink((from, to) => {
+        // The first backup's copy is written, checked and flushed, and has not taken the name. The second one does all of its work now.
+        backupDatabase(second, target, withLink((otherFrom, otherTo) => {
+          expect(readdirSync(directory).sort()).toEqual([basename(from), basename(otherFrom)].sort())
+          expect(verifyBackup(from).migrations).toBe(migrationCount)
+          expect(verifyBackup(otherFrom).migrations).toBe(migrationCount)
+          NODE_STEPS.link(otherFrom, otherTo)
+        }))
+        winner = readFileSync(target)
+        NODE_STEPS.link(from, to)
+      })),
+    )
+    expect(failure).toBeInstanceOf(BackupError)
+    expect(failure.message).toMatch(/already exists \(it appeared while the backup was being made\); it was not replaced/)
+    expect(readFileSync(target).equals(winner!)).toBe(true)
+    expect(markerOf(target)).toBe('second')
+    expect(verifyBackup(target).migrations).toBe(migrationCount)
+    expect(readdirSync(directory)).toEqual(['backup.sqlite'])
+  })
+
+  it('gives the name to exactly one of several separate processes that have all written and checked their copies before any of them takes it', async () => {
+    const directory = folder()
+    const signals = folder()
+    const target = join(directory, 'backup.sqlite')
+    const go = join(signals, 'go')
+    const module = (path: string) => JSON.stringify(pathToFileURL(join(ROOT, 'server', 'src', path)).href)
+    const script = join(signals, 'writer.mjs')
+    writeFileSync(
+      script,
+      `import { existsSync, renameSync, writeFileSync } from 'node:fs'
+import { Database } from ${module('db/database.ts')}
+import { backupDatabase, NODE_STEPS } from ${module('modules/backups/local.ts')}
+const [source, target, ready, go] = process.argv.slice(2)
+const db = new Database(source)
+const waitForGo = () => {
+  const cell = new Int32Array(new SharedArrayBuffer(4))
+  for (let turn = 0; turn < 6000; turn += 1) {
+    if (existsSync(go)) return
+    Atomics.wait(cell, 0, 0, 10)
+  }
+  throw new Error('the start signal never came')
+}
+try {
+  backupDatabase(db, target, {
+    ...NODE_STEPS,
+    link: (from, to) => {
+      writeFileSync(ready + '.tmp', from)
+      renameSync(ready + '.tmp', ready)
+      waitForGo()
+      NODE_STEPS.link(from, to)
+    },
+  })
+  process.stdout.write('published')
+} catch (error) {
+  process.stdout.write(error.name + ': ' + error.message)
+  process.exitCode = 1
+} finally {
+  db.close()
+}
+`,
+    )
+    const markers = ['writer-1', 'writer-2', 'writer-3', 'writer-4']
+    const writers = markers.map((marker) => {
+      const source = marked(marker).path
+      const ready = join(signals, `${marker}.ready`)
+      const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', script, source, target, ready, go], { env: toolEnvironment({}), stdio: ['ignore', 'pipe', 'pipe'] })
+      closers.push(() => void child.kill())
+      let output = ''
+      child.stdout.on('data', (chunk) => void (output += String(chunk)))
+      child.stderr.on('data', (chunk) => void (output += String(chunk)))
+      const done = new Promise<{ code: number | null; output: string }>((resolve) => child.once('close', (code) => resolve({ code, output })))
+      return { child, ready, done, output: () => output }
+    })
+    const deadline = Date.now() + 90_000
+    while (!writers.every((writer) => existsSync(writer.ready))) {
+      const stopped = writers.find((writer) => writer.child.exitCode !== null)
+      if (stopped) throw new Error(`a writer stopped before its copy was ready: ${stopped.output()}`)
+      if (Date.now() > deadline) throw new Error('not every writer had its copy ready in time')
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    // The barrier: four whole, checked copies exist side by side and none of them has the name yet.
+    const partials = writers.map((writer) => readFileSync(writer.ready, 'utf8'))
+    expect(new Set(partials).size).toBe(4)
+    for (const partial of partials) expect(verifyBackup(partial).migrations).toBe(migrationCount)
+    expect(existsSync(target)).toBe(false)
+    writeFileSync(go, 'go')
+
+    const results = await Promise.all(writers.map((writer) => writer.done))
+    const published = results.map((result, index) => ({ ...result, marker: markers[index]! })).filter((result) => result.code === 0)
+    const refused = results.filter((result) => result.code !== 0)
+    expect(published.map((result) => result.output), JSON.stringify(results)).toEqual(['published'])
+    expect(refused).toHaveLength(3)
+    for (const result of refused) expect(result.output).toMatch(/^BackupError: .*already exists \(it appeared while the backup was being made\); it was not replaced\.$/)
+    // What is at the name is the winner's copy, whole, and nothing else is left in the folder.
+    expect(markerOf(target)).toBe(published[0]!.marker)
+    expect(verifyBackup(target).migrations).toBe(migrationCount)
+    expect(readdirSync(directory)).toEqual(['backup.sqlite'])
+    expect(statSync(target).nlink).toBe(1)
+  })
+
+  it('leaves a file that is already there byte for byte as it was, and makes nothing beside it', () => {
+    const directory = folder()
+    const target = join(directory, 'backup.sqlite')
+    writeFileSync(target, SENTINEL)
+    const failure = failureOf(() => backupDatabase(marked('late'), target))
+    expect(failure).toBeInstanceOf(BackupError)
+    expect(failure.message).toMatch(/already exists; choose a new file name/)
+    expect(readFileSync(target).equals(SENTINEL)).toBe(true)
+    expect(readdirSync(directory)).toEqual(['backup.sqlite'])
+  })
+
+  it('does not replace a file that appears after its copy was checked, and removes its own copy and what is beside it, nothing else', () => {
+    const directory = folder()
+    const target = join(directory, 'backup.sqlite')
+    // Another backup's half-made copy and an unrelated file: not this backup's to remove.
+    writeFileSync(join(directory, 'backup.sqlite.AnotherRun.partial'), 'another backup is writing this')
+    writeFileSync(join(directory, 'other.sqlite'), 'unrelated')
+    let partial = ''
+    const failure = failureOf(() =>
+      backupDatabase(marked('loser'), target, withLink((from, to) => {
+        partial = from
+        for (const suffix of ['-wal', '-shm', '-journal']) writeFileSync(`${from}${suffix}`, 'left by SQLite')
+        writeFileSync(to, SENTINEL)
+        NODE_STEPS.link(from, to)
+      })),
+    )
+    expect(failure).toBeInstanceOf(BackupError)
+    expect(failure.message).toMatch(/it was not replaced/)
+    expect(partial).toMatch(/\.partial$/)
+    expect(readFileSync(target).equals(SENTINEL)).toBe(true)
+    expect(readdirSync(directory).sort()).toEqual(['backup.sqlite', 'backup.sqlite.AnotherRun.partial', 'other.sqlite'])
+    expect(readFileSync(join(directory, 'backup.sqlite.AnotherRun.partial'), 'utf8')).toBe('another backup is writing this')
+  })
+
+  it.each(['EPERM', 'ENOTSUP', 'EXDEV'])('fails, and writes nothing at the name, on a filesystem that will not make a hard link (%s): there is no weaker way', (code) => {
+    const directory = folder()
+    const target = join(directory, 'backup.sqlite')
+    const failure = failureOf(() => backupDatabase(marked('unsupported'), target, withLink(() => { throw codeError(code) })))
+    expect(failure).toBeInstanceOf(BackupError)
+    expect(failure.message).toContain(`the filesystem did not make a hard link (${code})`)
+    expect(existsSync(target)).toBe(false)
+    expect(readdirSync(directory)).toEqual([])
+  })
+
+  it('writes the copy through to the disk before it takes the name, and takes no name when that fails', () => {
+    const directory = folder()
+    const target = join(directory, 'backup.sqlite')
+    const steps: string[] = []
+    const source = marked('flushed')
+    backupDatabase(source, target, {
+      ...NODE_STEPS,
+      flush: (path) => { steps.push(`flush ${basename(path).endsWith('.partial')}`); NODE_STEPS.flush(path) },
+      link: (from, to) => { steps.push('link'); NODE_STEPS.link(from, to) },
+    })
+    expect(steps).toEqual(['flush true', 'link'])
+    const second = join(directory, 'second.sqlite')
+    let linked = false
+    expect(() => backupDatabase(source, second, { ...NODE_STEPS, flush: () => { throw codeError('EIO') }, link: () => { linked = true } })).toThrow(/EIO/)
+    expect(linked).toBe(false)
+    expect(readdirSync(directory)).toEqual(['backup.sqlite'])
+  })
+
+  it('does not call a published backup a failure when the temporary name cannot be removed, and does not lose the reason of a failed one behind a failed clean-up', () => {
+    const directory = folder()
+    const target = join(directory, 'backup.sqlite')
+    const stuck = (path: string) => { if (path.endsWith('.partial')) throw codeError('EPERM'); NODE_STEPS.remove(path) }
+    const result = backupDatabase(marked('stuck'), target, { ...NODE_STEPS, remove: stuck })
+    expect(result.leftovers).toHaveLength(1)
+    expect(result.leftovers[0]).toMatch(/\.partial$/)
+    expect(verifyBackup(target).migrations).toBe(migrationCount)
+    const other = join(directory, 'other.sqlite')
+    const failure = failureOf(() => backupDatabase(marked('stuck-again'), other, { ...NODE_STEPS, remove: stuck, link: () => { throw codeError('ENOTSUP') } }))
+    expect(failure.message).toContain('did not make a hard link (ENOTSUP)')
+    expect(existsSync(other)).toBe(false)
+  })
+
+  it('publishes a whole, checked copy under the one name', () => {
+    const directory = folder()
+    const target = join(directory, 'backup.sqlite')
+    const source = marked('only')
+    const before = source.all('SELECT * FROM schema_migrations ORDER BY version')
+    let shared: boolean | null = null
+    const result = backupDatabase(source, target, withLink((from, to) => {
+      NODE_STEPS.link(from, to)
+      // A second name for the same file, not a move: the step that makes it is the one that refuses a taken name. A "look, then rename" would leave only one.
+      shared = existsSync(from) && statSync(to).nlink === 2 && statSync(from).ino === statSync(to).ino
+    }))
+    expect(shared).toBe(true)
+    expect(result).toMatchObject({ target, migrations: migrationCount, schemaVersion: Math.max(...readMigrations().map((file) => file.version)), leftovers: [] })
+    expect(result.bytes).toBe(statSync(target).size)
+    const copy = peek(target)
+    expect(copy.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+    expect(copy.all('PRAGMA foreign_key_check')).toEqual([])
+    expect(copy.all('SELECT * FROM schema_migrations ORDER BY version')).toEqual(before)
+    expect(markerOf(target)).toBe('only')
+    expect(readdirSync(directory)).toEqual(['backup.sqlite'])
+    expect(statSync(target).nlink).toBe(1)
+    expect(source.all('SELECT * FROM schema_migrations ORDER BY version')).toEqual(before)
   })
 })
 

@@ -129,6 +129,7 @@ async function run(): Promise<void> {
       // The first line is what it always was (something may read it); what was checked comes on a line of its own.
       process.stdout.write(`Backup written to ${result.target} (${result.bytes} bytes).\n`)
       process.stdout.write(`The copy was opened and checked; no migration was applied (schema version ${result.schemaVersion}, ${result.migrations} migrations).\n`)
+      for (const path of result.leftovers) process.stderr.write(`The temporary file ${path} could not be removed. The backup is complete; delete that file.\n`)
     } finally {
       source.close()
     }
