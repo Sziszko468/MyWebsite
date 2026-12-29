@@ -130,11 +130,14 @@ function backupFiles(config: Config, args: string[]): void {
     }
     if (action === 'restore') {
       const [directory, target, ...flags] = rest
-      if (!directory || !target) throw new Error('Use: backup restore <backup folder> <new database file> [--media <new folder>]')
-      const mediaAt = flags.indexOf('--media')
-      const result = restoreBackup({ directory, key, target, mediaTarget: mediaAt >= 0 ? flags[mediaAt + 1] : undefined, protectedPaths: [config.databasePath] })
+      const use = 'Use: backup restore <backup folder> <new database file> [--media <new folder>]'
+      if (!directory || !target) throw new Error(use)
+      // Nothing but `--media <folder>` may follow: a flag typed wrong must not end in a restore without the pictures that reports success.
+      if (flags.length > 0 && (flags.length !== 2 || flags[0] !== '--media' || !flags[1])) throw new Error(use)
+      const result = restoreBackup({ directory, key, target, mediaTarget: flags[1], protectedPaths: [config.databasePath] })
       out(`Restored the database to ${result.database} (${result.databaseBytes} bytes).`)
       if (result.media) out(`Restored ${result.media.files} picture(s) to ${result.media.directory}.`)
+      for (const warning of result.warnings) process.stderr.write(`${warning}\n`)
       out('Nothing that existed was changed. To use it, stop the server and point DATABASE_PATH at the restored file (docs/operations/RESTORE_DRILL.md).')
       return
     }
@@ -160,6 +163,7 @@ async function backupLiveDatabase(config: Config, args: string[]): Promise<void>
       if (!db.get("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")) throw new Error('the database has no schema_migrations table: it is not a database of this application (is DATABASE_PATH right?)')
       const made = await writeBackupToDirectory({ db, mediaDir: config.mediaDir, key: config.backup.encryptionKey, clock: systemClock, directory: target })
       process.stdout.write(`Backup written to ${made.directory}: ${made.fileCount} file(s), ${made.totalBytes} bytes${made.encrypted ? ', encrypted' : ', NOT encrypted (BACKUP_ENCRYPTION_KEY is not set)'}.\nDatabase SHA-256 ${made.databaseSha256}\n`)
+      for (const warning of made.warnings) process.stderr.write(`${warning}\n`)
       return
     }
     const result = backupDatabase(db, resolve(target))

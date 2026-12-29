@@ -231,6 +231,25 @@ with `EEXIST`). Now the copy is flushed to disk and published with a hard link; 
 Not verified: the hard link publication on Linux, ext4 or Render's disk (Windows NTFS only; no Linux environment was available), a power cut between the flush and the name, and a real
 filesystem without hard links (the refusal is tested with an injected error).
 
+## TASK 48.1: a restore and a folder backup that fail leave nothing that looks finished
+
+On `integration/release-1`, Windows 11 (NTFS), Node 22. Two defects, both reproduced on `cc3175c` by injecting a write error: `restoreBackup` published the database before the pictures, so a failure left a database with missing pictures and blocked the retry; `writeBackupToDirectory` left a half-written backup folder. Both now stage, check and then publish; the guarantees and their limits are in [RESTORE_DRILL.md](../operations/RESTORE_DRILL.md).
+
+| Check | Result |
+| --- | --- |
+| New `server/test/backupFailureSafety.test.ts`: an injected failure at every step of a restore and of a backup, names appearing in the middle, two attempts at once (in one process and in three released from a barrier), a process killed half way, the command's arguments. No test waits a fixed time and hopes | **78 / 78** |
+| Deliberate faults (scratch script, 12: database before pictures; nothing taken back; each of the three verifications removed; manifest first; publication by `rename`; an existing pictures folder accepted; snapshot name from the clock; live `-wal` unprotected; no marker; a half-written file forgotten) | **12 / 12 caught** (one only after a test was added for it) |
+| Backup, restore, reliability and Drive test files together | 4 files, **129 / 129** |
+| Release readiness; the two migration snapshot files; Automation Center, lock, security, assistant and client files | **36 / 36**; **18 / 18**; 7 files, **241 / 241** |
+| `npx vitest run --maxWorkers=6` (whole suite) | 217 files, **4913 / 4913** |
+| `npm test` (default parallelism), same day, other programs busy on the machine | three runs with failures: 6, 82 and 8, all 5 s timeouts or lock-lease timing. The 82 included this change's own tests, which have had a 30 s budget since |
+| `npx tsc -b`, `npm run lint` | exit 0, exit 0 |
+| `npm run i18n` | OK: 0 errors, 0 warnings; Hunspell HU, EN, NL: 0 words not found |
+| `npm run build` (with and without `VITE_SITE_URL`), `npm run check:seo` | exit 0; OK: 131 files, 100 indexable, 31 noindex |
+| Restore drill with real processes and a server booted on the restored copy | passed (output in [RESTORE_DRILL.md](../operations/RESTORE_DRILL.md)) |
+
+Not run: browser journeys and accessibility audits (no screen changed). Not verified: Linux, ext4, Render's disk, the real Google Drive, a really full disk, a second filesystem, a filesystem without hard links (those three are injected errors), power loss. The Cloudflare `Workers Builds` check still fails; its log is only in the Cloudflare dashboard and was not read.
+
 ## Defects found and fixed during verification
 
 | Found by | Defect | Fix |

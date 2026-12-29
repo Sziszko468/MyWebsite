@@ -78,9 +78,11 @@ npm run server:backup -- verify <downloaded folder>
 # Decrypt ONE file into a new file
 BACKUP_ENCRYPTION_KEY=<the key> npm run server:backup -- decrypt <file.enc> <new file>
 
-# Make a backup of the local database into a new folder (the same code the daily run uses)
+# Make a backup of the local database and pictures into a new (or empty) folder
 npm run server:backup -- create <new folder>
 ```
+
+`create` writes and checks the whole backup in a staging folder beside the destination and only then places it there, the manifest last; a failed run leaves the destination as it was. The guarantees and the limits are in [RESTORE_DRILL.md](RESTORE_DRILL.md). The daily Drive run uses the same snapshot, encryption and manifest code, but uploads instead of writing a folder (its order is above).
 
 Restoring is a separate step with its own page: [RESTORE_DRILL.md](RESTORE_DRILL.md).
 
@@ -98,4 +100,4 @@ Restoring is a separate step with its own page: [RESTORE_DRILL.md](RESTORE_DRILL
 
 ## Tests
 
-`backupReliability.test.ts` (records, catch-up decisions, stale state, failure categories, sanitized e-mail, upload failures that keep the earlier copy), `backupRestore.test.ts` (encryption and decryption, wrong key, tampering, verify, restore into an empty database), `googleDriveBackup.test.ts` (the Drive stand-in), `driveKit.ts` (a stand-in that reports sizes and MD5 like Drive and can be made to fail). None of them talks to Google.
+`backupReliability.test.ts` (records, catch-up decisions, stale state, failure categories, sanitized e-mail, upload failures that keep the earlier copy), `backupRestore.test.ts` (encryption and decryption, wrong key, tampering, verify, restore into new places), `backupFailureSafety.test.ts` (failures at every step of a folder backup and of a restore, attempts at the same time, a killed process), `googleDriveBackup.test.ts` (the Drive stand-in), `driveKit.ts` (a stand-in that reports sizes and MD5 like Drive and can be made to fail). None of them talks to Google.

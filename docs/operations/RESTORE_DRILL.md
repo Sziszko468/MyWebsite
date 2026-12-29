@@ -1,6 +1,6 @@
 # Restore drill
 
-A backup is only a backup once it has been restored. This page is the procedure, in the order to run it, and the evidence from the drill that was run on 2026-11-16. Run it again after any change to the backup code, and at least once a quarter on a backup downloaded from the real Drive folder.
+A backup is only a backup once it has been restored. This page is the procedure, in the order to run it, what a restore guarantees, and the evidence from the last drill (2026-12-29). Run it again after any change to the backup code, and at least once a quarter on a backup downloaded from the real Drive folder.
 
 The restore commands **never** write to the live database, never overwrite a file that exists, and refuse a backup that does not pass its own checks. They are safe to run on the server's machine; they are still best run on a different one.
 
@@ -12,7 +12,7 @@ You need: a downloaded backup folder (from Drive: the day's folder with `databas
 # 1. Is the backup whole? Sizes and SHA-256 of every file; the database opens and passes SQLite's own checks.
 BACKUP_ENCRYPTION_KEY=<the key> npm run server:backup -- verify <backup folder>
 
-# 2. Restore into NEW paths (never the live ones). It verifies again first.
+# 2. Restore into NEW paths: neither the database file nor the media folder may exist. It verifies again first.
 BACKUP_ENCRYPTION_KEY=<the key> npm run server:backup -- restore <backup folder> <new database file> --media <new media folder>
 
 # 3. Prove it: boot a throw-away server on the restored copy and ask whether it is ready.
@@ -37,69 +37,103 @@ Only after the three steps above succeeded on the copy you are about to use, and
 
 A snapshot is a plain SQLite file named `pre-v<from>-to-v<to>-<time>.sqlite` in `MIGRATION_SNAPSHOT_DIR` (default: `migration-snapshots` beside the database). With the service stopped, copy it to a new file, check it with `PRAGMA integrity_check`, point `DATABASE_PATH` at it (or move it into place as in the steps above), and deploy the previous version of the code that matches that schema. [INCIDENT_RUNBOOK.md](INCIDENT_RUNBOOK.md) has the full order.
 
-## The drill of 2026-11-16
+## What a restore does, and what it guarantees
 
-What it was: a **scratch** database (an empty file, migrated, seeded with the catalogue, one administrator, three picture files), never the production database and no customer data. A key was made for the run and never printed. Everything below is the program's own output, with the long scratch folder shortened to `<scratch>`.
+In this order:
+
+1. **Refuses unsafe paths**, before reading anything: the live database and its `-wal`, `-shm`, `-journal` files; anything inside the backup folder; a database and a pictures folder that are the same place or inside one another; a database path where something is (also a left-over `-wal`, `-shm` or `-journal` beside it); **a pictures folder that exists at all, even an empty one**. The command also refuses anything after the two paths that is not `--media <folder>` (a flag typed wrong, or an empty value), instead of restoring without the pictures.
+2. **Verifies the whole backup** (as `verify` does).
+3. **Stages** the database in `<database file>.restoring-<random>/` and the pictures in `<pictures folder>.restoring-<random>/`, beside where they are going, so on the same filesystem. Each file is flushed, read back and compared with the manifest's SHA-256; the staged database is opened and passes SQLite's integrity check.
+4. **Creates the pictures folder** (only if nothing has the name), puts `.restore-incomplete` in it, and places each picture: a hard link, or, where the filesystem makes none, a new file that is copied into.
+5. **Names the database last**, with a hard link. There is no fallback for this one step.
+6. Removes the marker and the staging folders. If one will not go, the restore is still reported as done and a line on stderr names it.
+
+What can be relied on:
+
+- **The database file at the path you gave means the restore is complete.** Until step 5 nothing has that name.
+- **A failure the program sees** (disk full, permission, a damaged write, a name that was taken in the meantime) takes back what this attempt made: no database, no pictures folder, no staging folder. What existed before is not changed. Anything it cannot remove is named in the error message.
+- **Nothing is replaced.** No step renames over a name; every final file is created by a hard link or exclusively. Of two restores to one place, one succeeds and the other is refused.
+
+What cannot:
+
+- **Two paths cannot be published in one step.** A process that is killed, or a machine that loses power, between steps 3 and 6 can leave: the staging folders (**the staged database is a plain, decrypted copy: delete it**), a pictures folder that still holds `.restore-incomplete`, and no database. Delete those by hand and restore again, to the same or to other names. Never use a pictures folder whose database is missing.
+- **Different filesystems** for the database and the pictures are fine: each has its staging folder beside it, and the order is the same.
+- **The database's folder needs hard links** (NTFS and ext4 have them; FAT, exFAT and some network shares do not). There the restore fails and leaves nothing: restore somewhere else and move the file by hand.
+- **Power loss:** files are flushed; folder entries are flushed only where the platform can (not on Windows).
+- **Space:** beside the destinations, room for the database once, and for the pictures once (twice where there are no hard links).
+- The staged database gets the integrity and migration-history checks; **foreign keys are not checked** by a folder restore (the single-file `backup <file>` checks them when it is made).
+
+Making a backup folder (`backup create <folder>`) works the same way: everything is written to `<folder>.writing-<random>/`, has to pass `verify` there, and is then placed under its names with the manifest **last**; a folder without a manifest is not a backup, and `.backup-incomplete` in it says it was not finished. A failed attempt leaves the destination as it was (absent, or empty). A destination inside the pictures folder, or one that holds anything, is refused. A killed process can leave the `.writing-` folder (plain copies when no key is set) and a destination with the marker: delete both.
+
+## The drill of 2026-12-29
+
+Run after the restore and the folder backup were rebuilt around staging folders (TASK 48.1), on Windows 11 (NTFS), Node 22. What it was: a **scratch** database (an empty file, migrated, seeded with the catalogue, three picture files of random bytes), never the production database and no customer data. A key was made for the run and never printed. Every step is a separate process running the real command, and the output below is its own, with the long scratch folder shortened to `<scratch>`.
 
 ```
 == 1. a scratch source
-Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 40.
+Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 30, 40.
 Schema version 40.
+Loaded 4 suggested consultation types (all switched off).
+Loaded the tier comparison and the FULL EXPERIENCE offer.
+Loaded 4 projects and 22 images.
 Loaded 4 services, 4 packages, 8 add-ons and 6 FAQ entries.
-Created admin drill@example.test.
 3 picture files written
 
 == 2. backup create (encrypted, because BACKUP_ENCRYPTION_KEY is set)
-Backup written to <scratch>\drill\backup: 4 file(s), 1101972 bytes, encrypted.
-Database SHA-256 a2d9f715b008ce8a31739f2b4f51f82c1a510abb2b1339866fad7c31d44eb6a8
-    1089573  database.sqlite.enc
-        822  manifest.json.enc
-              media/ab/drill-picture-{1,2,3}.png.enc
+Backup written to <scratch>\backup: 4 file(s), 1962132 bytes, encrypted.
+Database SHA-256 ee40df8b28d9fd88e10afc17557f821f58ed71217df62f790380738e0ffc286a
+    1937445  database.sqlite.enc
+        823  manifest.json.enc
+       4133  media/ab/drill-picture-1.png.enc
+       8229  media/ab/drill-picture-2.png.enc
+      12325  media/ab/drill-picture-3.png.enc
 
 == 3. backup verify
-Backup OK: 4 file(s) checked, database 1089536 bytes, encrypted (key id cc248c82), schema version 40, made 2026-11-16T16:11:32.246Z.
+Backup OK: 4 file(s) checked, database 1937408 bytes, encrypted (key id 7cf33111), schema version 40, made 2026-12-29T14:38:14.805Z.
 
-== 4. the stored database file is not readable without the key
-first 16 bytes: 4343424b31cc248c824769aae3324a3d (CCBK1.$..Gi..2J=)
-readable as a SQLite file: NO
+== 4. backup restore into new places
+Restored the database to <scratch>\restored\app.sqlite (1937408 bytes).
+Restored 3 picture(s) to <scratch>\restored\media.
+Nothing that existed was changed. To use it, stop the server and point DATABASE_PATH at the restored file (docs/operations/RESTORE_DRILL.md).
 
-== 5. backup decrypt of that one file with the key
-Decrypted to <scratch>\drill\decrypted.sqlite (1089536 bytes).
-first 16 bytes: 53514c69746520666f726d6174203300 (SQLite format 3.)
-readable as a SQLite file: YES
+== 5. the restored copy against the source
+103 tables, 235 rows in the source; 0 tables differ; restored integrity_check: ok; foreign key violations: 0; 25 migrations recorded
+pictures: source 3, restored 3, byte-identical: true
 
-== 6. backup restore into new, empty places
-Restored the database to <scratch>\drill\restored\app.sqlite (1089536 bytes).
-Restored 3 picture(s) to <scratch>\drill\restored\media.
-Nothing that existed was changed.
+== 6. a server started on the restored database says it is ready
+GET /api/ready -> 200 {"data":{"status":"ready","checks":{"database":"ok","migrations":"current","email":"off"}}}
+(the server this drill started, PID 24956, was stopped)
 
-== 7. the restored database against the source
-55 tables, 222 rows in the source; 0 tables differ; restored integrity_check: ok; 12 migrations recorded
-pictures: source 3, restored 3   (all three byte-identical)
+== 7. what must fail
+Backup NOT OK: 3 file(s) checked, database 0 bytes, encrypted (key id 7cf33111), schema version 40, made 2026-12-29T14:38:14.805Z.
+PROBLEM: database.sqlite: The encrypted backup is damaged or has been changed: it cannot be authenticated.
+PROBLEM: database.sqlite: The encrypted backup is damaged or has been changed: it cannot be authenticated.
+The backup did not pass its checks, so nothing was restored.
+<scratch>\restored\app.sqlite already exists; a restore never overwrites. Choose a new file.
+<scratch>\restored\media already exists and is not empty; choose a new folder.
+<scratch>\empty-media already exists; choose a new folder.
+Use: backup restore <backup folder> <new database file> [--media <new folder>]
+That is the live database. A restore never writes to it: restore to a new file.
+That is the live database. A restore never writes to it: restore to a new file.
+<scratch>\backup is not empty; choose a new folder.
+PROBLEM: manifest.json: This backup was encrypted with a different key.
+The backup did not pass its checks, so nothing was restored.
+no file or folder was written by any refused command
+the source database after all of the above: unchanged (103 tables, 235 rows)
+Backup OK: 4 file(s) checked, database 1937408 bytes, encrypted (key id 7cf33111), schema version 40, made 2026-12-29T14:38:14.805Z.
 
-== 8. a server started on the restored database says it is ready
-GET /api/ready -> 200 {"data":{"status":"ready","checks":{"database":"ok","migrations":"current","email":"configured"}}}
 ```
 
-The things that must fail, and did:
+In part 7, in order: `verify` and `restore` of a copy with one byte changed, `restore` onto the database already restored, onto a used and onto an empty pictures folder, `--media` with no folder, onto the live database and its `-wal`, `create` into a used folder, and `restore` with another key. Each ended with exit 1. Before this change the empty pictures folder was accepted, and `--media` with no folder restored the database alone and reported success.
 
-| Attempt | Result |
-| --- | --- |
-| one byte of `database.sqlite.enc` changed, then `verify` | `Backup NOT OK … The encrypted backup is damaged or has been changed: it cannot be authenticated.` exit 1 |
-| `restore` of that damaged copy | refused: `The backup did not pass its checks, so nothing was restored.` exit 1; no file written |
-| `decrypt` with a different key | `This backup was encrypted with a different key.` exit 1; no file written |
-| `decrypt` with no key set | `Set BACKUP_ENCRYPTION_KEY …` exit 1 |
-| `restore` onto a file that already exists | refused: `a restore never overwrites` exit 1 |
-| `restore` onto the path `DATABASE_PATH` points at | refused: `That is the live database. A restore never writes to it` exit 1 |
-| the source database after all of the above | unchanged (55 tables, 222 rows) |
-
-The same checks run in the test suite on every change: `server/test/backupRestore.test.ts` (verify of a plain and an encrypted backup, a changed byte or header or a missing file or a replaced database, restore into an empty scratch place, refusal to overwrite or to write to the live database, decrypt by hand, and the `backup` commands run as an operator runs them, with their exit codes) and `server/test/migrationSnapshot.test.ts` (a failing migration leaves the database as it was and its snapshot is usable). Step 8, booting a server on the restored copy, is part of the manual drill only; the tests stop at opening the restored file.
+The same checks run in the test suite on every change: `server/test/backupRestore.test.ts` (verify of a plain and an encrypted backup, changes and missing files, restore, refusals, decrypt by hand, the `backup` commands with their exit codes), `server/test/backupFailureSafety.test.ts` (every step of a restore and of a backup made to fail by an injected error; names appearing in the middle; two attempts at once, in one process and in several; a process killed half way) and `server/test/migrationSnapshot.test.ts`. Booting a server on the restored copy is part of the drill only; the tests stop at opening the restored file.
 
 ### What this drill does not prove
 
 - It did not use the real Google Drive: the download step is a person's job (open the day's folder in Drive and download it) and is not exercised here. **Do it once with a real backup** after the first encrypted backup has run in production, and write the date here.
-- It did not use the production database or its size. A real database restores in the time it takes to copy it; check the free space first (the System page's Database panel).
-- It did not test restoring to Render's disk. The steps above are the procedure; nobody has run them there.
+- It did not use the production database or its size. Check the free space first (the System page's Database panel).
+- It did not test Render's disk, Linux or ext4. The steps above are the procedure; nobody has run them there.
+- A full disk, a filesystem without hard links, a second filesystem and a permission error were **simulated by injected errors** in the tests, not produced on a real disk. Power loss was not tested at all.
 
 | Real drill | Date | By | Backup used | Result |
 | --- | --- | --- | --- | --- |

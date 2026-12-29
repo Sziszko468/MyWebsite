@@ -3,11 +3,10 @@ import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Database } from '../../db/database.ts'
-import { randomToken } from '../../lib/crypto.ts'
 import type { Clock } from '../../lib/time.ts'
 import { createBackupSet, DATABASE_NAME, ENCRYPTED_SUFFIX, MANIFEST_NAME, sha256Of, type BackupSummary, type Manifest } from './artifacts.ts'
 import { BackupCryptoError, decryptBackup, isEncryptedBackup, keyIdOf } from './crypto.ts'
-import { NODE_STEPS, type PublishSteps } from './singleFile.ts'
+import { Attempt, NODE_STAGING_STEPS, type StagingSteps } from './staging.ts'
 
 /**
  * Backups on a plain folder: the same files, in the same format, as the ones sent to Google Drive. This is what a restore drill uses
@@ -19,8 +18,17 @@ import { NODE_STEPS, type PublishSteps } from './singleFile.ts'
  *     paths it is told are protected (the live database), so a drill cannot touch production by a slip of a path.
  *   - `decryptFile`: one encrypted file, by hand.
  *
+ * A backup and a restore are prepared in a staging folder and checked there before anything gets its final name (`staging.ts`). What says
+ * "finished" comes last: the manifest of a backup, the database of a restore. While the files around it are being placed, the folder
+ * holds a marker file that says it is not finished.
+ *
  * Problems are reported by file name (a name in a backup is not a secret) and never by content.
  */
+
+export const INCOMPLETE_BACKUP = '.backup-incomplete'
+export const INCOMPLETE_RESTORE = '.restore-incomplete'
+/** The database file and what SQLite keeps beside it: a restore takes none of these names, and never writes to the live ones. */
+const DATABASE_NAMES = ['', '-wal', '-shm', '-journal']
 
 export class RestoreError extends Error {
   readonly problems: readonly string[]
@@ -33,22 +41,102 @@ export class RestoreError extends Error {
 
 const hasUnsafeSegment = (name: string): boolean => isAbsolute(name) || name.includes('\\') || name.split('/').some((part) => part === '' || part === '.' || part === '..')
 
-/** Writes a backup into a folder that does not exist yet, or is empty. */
-export async function writeBackupToDirectory(options: { db: Database; mediaDir: string; key: Buffer | null; clock: Clock; directory: string }): Promise<BackupSummary & { directory: string; files: string[] }> {
+/** For comparing paths, not for opening them. Case is ignored everywhere: refusing one path too many is the safe mistake. */
+const comparable = (path: string): string => normalize(resolve(path)).toLowerCase()
+const isWithin = (path: string, folder: string): boolean => {
+  const base = comparable(folder)
+  return comparable(path) === base || comparable(path).startsWith(base.endsWith(sep) ? base : `${base}${sep}`)
+}
+const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? 'unknown error'
+
+/** The reason a backup or restore failed, with what it could not take back, if anything. */
+function explain(error: unknown, left: string[], nothingDone: string): unknown {
+  if (!(error instanceof Error)) return error
+  if (!(error instanceof RestoreError)) error.message = `${error.message} ${nothingDone}`
+  if (left.length > 0) error.message = `${error.message} These could not be removed, delete them by hand: ${left.join(', ')}.`
+  return error
+}
+
+/** Refuses a destination that holds something already. */
+function refuseUsedFolder(directory: string): void {
+  if (!existsSync(directory)) return
+  if (!statSync(directory).isDirectory() || readdirSync(directory).length > 0) throw new RestoreError(`${directory} is not empty; choose a new folder.`)
+}
+
+/**
+ * Writes a backup into a folder that does not exist yet, or is empty. The whole backup is written to a staging folder beside it and has to
+ * pass the checks of `backup verify` there; only then are the files given their names in the destination, the manifest last. A failure
+ * leaves the destination as it was (absent, or empty).
+ */
+export async function writeBackupToDirectory(options: { db: Database; mediaDir: string; key: Buffer | null; clock: Clock; directory: string; steps?: Partial<StagingSteps> }): Promise<BackupSummary & { directory: string; files: string[]; warnings: string[] }> {
+  const steps: StagingSteps = { ...NODE_STAGING_STEPS, ...options.steps }
   const directory = resolve(options.directory)
-  if (existsSync(directory) && readdirSync(directory).length > 0) throw new RestoreError(`${directory} is not empty; choose a new folder.`)
-  mkdirSync(directory, { recursive: true })
-  const set = createBackupSet({ db: options.db, mediaDir: options.mediaDir, key: options.key, clock: options.clock })
-  const written: string[] = []
-  for await (const file of set.files()) {
-    if (hasUnsafeSegment(file.storedName)) throw new RestoreError('A file name in the backup is not acceptable.')
-    const path = join(directory, ...file.storedName.split('/'))
-    mkdirSync(dirname(path), { recursive: true })
-    // `wx`: the folder was empty a moment ago; anything that has appeared in it since is not replaced.
-    writeFileSync(path, file.stored, { flag: 'wx' })
-    written.push(file.storedName)
+  // The staging folder is made beside the destination, and a root has nothing beside it.
+  if (dirname(directory) === directory) throw new RestoreError(`${directory} is the root of a drive; choose a folder in it.`)
+  if (isWithin(directory, options.mediaDir)) throw new RestoreError(`${directory} is inside the pictures folder, so the backup would contain itself; choose a folder outside it.`)
+  refuseUsedFolder(directory)
+
+  const attempt = new Attempt(steps)
+  try {
+    attempt.ensureFolders(dirname(directory))
+    const staging = attempt.stage(`${directory}.writing-`)
+    const set = createBackupSet({ db: options.db, mediaDir: options.mediaDir, key: options.key, clock: options.clock })
+    const written: string[] = []
+    for await (const file of set.files()) {
+      if (hasUnsafeSegment(file.storedName)) throw new RestoreError('A file name in the backup is not acceptable.')
+      const path = join(staging, ...file.storedName.split('/'))
+      attempt.ensureFolders(dirname(path))
+      steps.write(path, file.stored)
+      steps.flush(path)
+      written.push(file.storedName)
+    }
+    const checked = readBackup(staging, options.key, false).report
+    if (!checked.ok || checked.warnings.length > 0) throw new RestoreError('The backup that was written did not pass its own checks, so it was not published.', [...checked.problems, ...checked.warnings])
+
+    publishBackup(attempt, staging, directory, written)
+    const warnings = attempt.finish()
+    return { ...set.summary(), directory, files: written, warnings }
+  } catch (error) {
+    throw explain(error, attempt.undo(), 'No backup was made.')
   }
-  return { ...set.summary(), directory, files: written }
+}
+
+/** Gives the staged files their names in the destination. The marker is what only one writer can create; the manifest, last in `names`, is what makes it a backup. */
+function publishBackup(attempt: Attempt, staging: string, directory: string, names: readonly string[]): void {
+  if (!existsSync(directory)) {
+    try {
+      attempt.claim(directory)
+    } catch (error) {
+      if (codeOf(error) !== 'EEXIST') throw error
+    }
+  }
+  refuseUsedFolder(directory)
+  const taken = () => new RestoreError(`${directory} was taken by something else while the backup was being made; nothing there was replaced. Choose a new folder.`)
+  try {
+    attempt.mark(join(directory, INCOMPLETE_BACKUP), 'A backup is being written here. Without manifest.json (or manifest.json.enc) this folder is not a backup.\n')
+  } catch (error) {
+    throw codeOf(error) === 'EEXIST' ? taken() : error
+  }
+  if (readdirSync(directory).some((name) => name !== INCOMPLETE_BACKUP)) throw taken()
+
+  const manifest = names.at(-1)!
+  const folders = new Set<string>([directory])
+  const place = (name: string) => {
+    const final = join(directory, ...name.split('/'))
+    attempt.ensureFolders(dirname(final))
+    folders.add(dirname(final))
+    try {
+      attempt.put(join(staging, ...name.split('/')), final)
+    } catch (error) {
+      throw codeOf(error) === 'EEXIST' ? taken() : error
+    }
+  }
+  for (const name of names.slice(0, -1)) place(name)
+  // Everything the manifest lists is on the disk under its name before the manifest is.
+  for (const folder of folders) attempt.flushFolder(folder)
+  place(manifest)
+  attempt.flushFolder(directory)
+  attempt.flushFolder(dirname(directory))
 }
 
 export interface BackupReport {
@@ -66,7 +154,7 @@ export interface BackupReport {
 
 interface Loaded {
   report: BackupReport
-  /** Plaintext of the database and of every picture, by manifest name; only for a backup that passed. */
+  /** Plaintext by manifest name, of the files that passed: every one with `keepPictures`, otherwise the database only. */
   contents: Map<string, Buffer>
 }
 
@@ -91,10 +179,31 @@ function isManifest(value: unknown): value is Manifest {
   return typeof m === 'object' && m !== null && m.format === 1 && typeof m.encrypted === 'boolean' && typeof m.database === 'object' && m.database !== null && Array.isArray(m.media)
 }
 
-function readBackup(directory: string, key: Buffer | null): Loaded {
+/** What SQLite itself says about a database file of this application. Opens it read-only. */
+function inspectDatabase(file: string): { problems: string[]; version: number | null } {
+  const problems: string[] = []
+  let version: number | null = null
+  try {
+    const db = new DatabaseSync(file, { readOnly: true })
+    try {
+      const integrity = (db.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined)?.integrity_check
+      if (integrity !== 'ok') problems.push(`${DATABASE_NAME}: SQLite's own integrity check did not say ok.`)
+      version = (db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number | null } | undefined)?.version ?? null
+      if (version === null) problems.push(`${DATABASE_NAME}: it has no migration history, so it is not this application's database.`)
+    } finally {
+      db.close()
+    }
+  } catch {
+    problems.push(`${DATABASE_NAME}: SQLite could not open it.`)
+  }
+  return { problems, version }
+}
+
+function readBackup(directory: string, key: Buffer | null, keepPictures: boolean): Loaded {
   const problems: string[] = []
   const warnings: string[] = []
   const contents = new Map<string, Buffer>()
+  const passed = new Set<string>()
   const report: BackupReport = { ok: false, problems, warnings, manifest: null, encrypted: false, keyId: null, files: 0, databaseBytes: 0 }
   const root = resolve(directory)
   if (!existsSync(root) || !statSync(root).isDirectory()) {
@@ -156,7 +265,11 @@ function readBackup(directory: string, key: Buffer | null): Loaded {
     if (!plain) continue
     if (plain.byteLength !== entry.size) problems.push(`${name}: the size is ${plain.byteLength}, the manifest says ${entry.size}.`)
     else if (sha256Of(plain) !== entry.sha256) problems.push(`${name}: the SHA-256 is not the one in the manifest (the file was changed or damaged).`)
-    else contents.set(name, plain)
+    else {
+      passed.add(name)
+      // Only a restore needs the pictures afterwards; checking a backup holds one of them at a time.
+      if (keepPictures || name === DATABASE_NAME) contents.set(name, plain)
+    }
     if (manifest.encrypted !== isEncryptedBackup(readFileSync(path))) warnings.push(`${name}: stored ${manifest.encrypted ? 'without' : 'with'} encryption although the manifest says the opposite.`)
   }
 
@@ -172,99 +285,152 @@ function readBackup(directory: string, key: Buffer | null): Loaded {
     try {
       const file = join(scratch, DATABASE_NAME)
       writeFileSync(file, database)
-      const db = new DatabaseSync(file, { readOnly: true })
-      try {
-        const integrity = (db.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined)?.integrity_check
-        if (integrity !== 'ok') problems.push(`${DATABASE_NAME}: SQLite's own integrity check did not say ok.`)
-        const version = (db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get() as { version: number | null } | undefined)?.version ?? null
-        if (version === null) problems.push(`${DATABASE_NAME}: it has no migration history, so it is not this application's database.`)
-        else if (version !== manifest.schemaVersion) warnings.push(`${DATABASE_NAME}: schema version ${version}, the manifest says ${manifest.schemaVersion}.`)
-      } finally {
-        db.close()
-      }
-    } catch {
-      problems.push(`${DATABASE_NAME}: SQLite could not open it.`)
+      const found = inspectDatabase(file)
+      problems.push(...found.problems)
+      if (found.version !== null && found.version !== manifest.schemaVersion) warnings.push(`${DATABASE_NAME}: schema version ${found.version}, the manifest says ${manifest.schemaVersion}.`)
     } finally {
       rmSync(scratch, { recursive: true, force: true })
     }
   }
 
-  report.files = contents.size
+  report.files = passed.size
   report.ok = problems.length === 0
   return { report, contents }
 }
 
 /** Checks a backup folder (downloaded from Drive, or made by `writeBackupToDirectory`) without changing anything. */
 export function verifyBackupDirectory(directory: string, key: Buffer | null): BackupReport {
-  return readBackup(directory, key).report
+  return readBackup(directory, key, false).report
 }
 
 export interface RestoreResult {
   database: string
   databaseBytes: number
   media: { directory: string; files: number } | null
+  /** Things that did not go as they should after the restore was complete (a temporary file that would not go). Normally empty. */
+  warnings: string[]
 }
 
-/**
- * Writes the bytes under a name of their own, through to the disk, and then gives the file the name asked for with a hard link: atomic, and
- * refused when something has that name, so a file that appeared after the checks is never replaced (the publication of `singleFile.ts`).
- */
-function publishNew(target: string, bytes: Buffer, steps: PublishSteps): void {
-  const partial = `${target}.restoring-${randomToken(6)}`
-  try {
-    writeFileSync(partial, bytes, { flag: 'wx' })
-    steps.flush(partial)
-    try {
-      steps.link(partial, target)
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code ?? 'unknown error'
-      if (code === 'EEXIST') throw new RestoreError(`${target} already exists; a restore never overwrites. Choose a new file.`)
-      throw new RestoreError(`The database could not be published at ${target}: the filesystem did not make a hard link (${code}). Nothing was written there; restore into a folder on a filesystem with hard links.`)
-    }
-  } finally {
-    try {
-      steps.remove(partial)
-    } catch {
-      // A second name of the restored file, or an unused copy: harmless, and the reason a restore failed must not be lost to it.
-    }
+/** Refuses a database path where something is (the file or what SQLite keeps beside it). */
+function refuseTakenDatabase(target: string): void {
+  if (DATABASE_NAMES.some((suffix) => existsSync(`${target}${suffix}`))) throw new RestoreError(`${target} already exists; a restore never overwrites. Choose a new file.`)
+}
+
+function refuseTakenMedia(mediaTarget: string): void {
+  if (!existsSync(mediaTarget)) return
+  const full = !statSync(mediaTarget).isDirectory() || readdirSync(mediaTarget).length > 0
+  throw new RestoreError(`${mediaTarget} already exists${full ? ' and is not empty' : ''}; choose a new folder.`)
+}
+
+/** The paths a restore is asked to write, before anything is read or made. */
+function refuseUnsafePaths(directory: string, target: string, mediaTarget: string | null, protectedPaths: readonly string[]): void {
+  const protectedNames = protectedPaths.filter((path) => path !== ':memory:').flatMap((path) => DATABASE_NAMES.map((suffix) => comparable(`${resolve(path)}${suffix}`)))
+  if ([target, mediaTarget].some((path) => path !== null && protectedNames.includes(comparable(path)))) throw new RestoreError('That is the live database. A restore never writes to it: restore to a new file.')
+  if ([target, mediaTarget].some((path) => path !== null && isWithin(path, directory))) throw new RestoreError('A restore writes outside the backup folder, which stays as it is: choose another place.')
+  if (mediaTarget !== null && (isWithin(target, mediaTarget) || isWithin(mediaTarget, target) || DATABASE_NAMES.some((suffix) => comparable(mediaTarget) === comparable(`${target}${suffix}`)))) {
+    throw new RestoreError('The database and the pictures need places of their own: one of the two paths is inside the other.')
   }
+  refuseTakenDatabase(target)
+  if (mediaTarget !== null) refuseTakenMedia(mediaTarget)
 }
 
 /**
- * Restores a verified backup to NEW paths. The database goes to `target` (written beside it first and given the name only when whole, so a
- * half-written file is never at `target`); the pictures, if `mediaTarget` is given, into that folder. Nothing that exists is overwritten, and a path in
- * `protectedPaths` (the live database's) is refused whatever else is true: a restore drill happens in an empty scratch place.
+ * Restores a verified backup to NEW paths: the database to `target`, the pictures, if `mediaTarget` is given, into that folder. Nothing that
+ * exists is overwritten, and a path in `protectedPaths` (the live database's) is refused whatever else is true.
+ *
+ * Both are first written and checked in staging folders beside their destinations. Then the pictures are placed, and the database is given
+ * its name LAST, with a hard link: the database at `target` is what says the restore happened. There is no way to publish two paths in one
+ * step, so a process that is killed in between leaves a pictures folder (marked as unfinished while it is being filled) and no database.
  */
-export function restoreBackup(options: { directory: string; key: Buffer | null; target: string; mediaTarget?: string; protectedPaths?: readonly string[]; steps?: PublishSteps }): RestoreResult {
+export function restoreBackup(options: { directory: string; key: Buffer | null; target: string; mediaTarget?: string; protectedPaths?: readonly string[]; steps?: Partial<StagingSteps> }): RestoreResult {
+  const steps: StagingSteps = { ...NODE_STAGING_STEPS, ...options.steps }
   const target = resolve(options.target)
-  const same = (path: string) => normalize(path).toLowerCase() === normalize(target).toLowerCase()
-  if ((options.protectedPaths ?? []).some((path) => path !== ':memory:' && same(resolve(path)))) throw new RestoreError('That is the live database. A restore never writes to it: restore to a new file.')
-  if (existsSync(target) || existsSync(`${target}-wal`) || existsSync(`${target}-shm`)) throw new RestoreError(`${target} already exists; a restore never overwrites. Choose a new file.`)
   const mediaTarget = options.mediaTarget ? resolve(options.mediaTarget) : null
-  if (mediaTarget && existsSync(mediaTarget) && readdirSync(mediaTarget).length > 0) throw new RestoreError(`${mediaTarget} is not empty; choose a new folder.`)
+  refuseUnsafePaths(resolve(options.directory), target, mediaTarget, options.protectedPaths ?? [])
 
-  const { report, contents } = readBackup(options.directory, options.key)
-  if (!report.ok) throw new RestoreError('The backup did not pass its checks, so nothing was restored.', report.problems)
+  const { report, contents } = readBackup(options.directory, options.key, true)
+  if (!report.ok || !report.manifest) throw new RestoreError('The backup did not pass its checks, so nothing was restored.', report.problems)
   const database = contents.get(DATABASE_NAME)
   if (!database) throw new RestoreError('The backup has no database.')
 
-  mkdirSync(dirname(target), { recursive: true })
-  publishNew(target, database, options.steps ?? NODE_STEPS)
+  const pictures = new Map(report.manifest.media.map((entry) => [entry.name.slice('media/'.length), entry]))
+  const attempt = new Attempt(steps)
+  try {
+    // 1. Everything into staging, and read back from the disk before any of it is offered.
+    attempt.ensureFolders(dirname(target))
+    const staged = join(attempt.stage(`${target}.restoring-`), DATABASE_NAME)
+    steps.write(staged, database)
+    steps.flush(staged)
+    if (sha256Of(readFileSync(staged)) !== report.manifest.database.sha256) throw new RestoreError('The database did not read back as it was written, so nothing was restored.')
+    const found = inspectDatabase(staged)
+    if (found.problems.length > 0) throw new RestoreError('The staged database did not pass its checks, so nothing was restored.', found.problems)
 
-  let media: RestoreResult['media'] = null
-  if (mediaTarget) {
-    let files = 0
-    for (const [name, bytes] of contents) {
-      if (!name.startsWith('media/')) continue
-      const path = join(mediaTarget, ...name.slice('media/'.length).split('/'))
-      if (!path.startsWith(`${mediaTarget}${sep}`)) throw new RestoreError('A picture name leads outside the folder.')
-      mkdirSync(dirname(path), { recursive: true })
-      writeFileSync(path, bytes, { flag: 'wx' })
-      files += 1
+    let stagedMedia: string | null = null
+    if (mediaTarget) {
+      attempt.ensureFolders(dirname(mediaTarget))
+      stagedMedia = attempt.stage(`${mediaTarget}.restoring-`)
+      for (const [name, entry] of pictures) {
+        const path = join(stagedMedia, ...name.split('/'))
+        if (!path.startsWith(`${stagedMedia}${sep}`)) throw new RestoreError('A picture name leads outside the folder.')
+        attempt.ensureFolders(dirname(path))
+        steps.write(path, contents.get(entry.name)!)
+        steps.flush(path)
+      }
+      const onDisk = walk(stagedMedia)
+      const wrong = [...pictures].filter(([name, entry]) => !onDisk.includes(name) || sha256Of(readFileSync(join(stagedMedia!, ...name.split('/')))) !== entry.sha256).map(([, entry]) => `${entry.name}: it did not read back as it was written.`)
+      if (wrong.length > 0 || onDisk.length !== pictures.size) throw new RestoreError('The staged pictures did not pass their checks, so nothing was restored.', wrong)
     }
-    media = { directory: mediaTarget, files }
+
+    // 2. The pictures, under their names, in a folder that is this attempt's own.
+    refuseTakenDatabase(target)
+    if (mediaTarget && stagedMedia) publishMedia(attempt, stagedMedia, mediaTarget, [...pictures.keys()], target)
+
+    // 3. The database, last. A hard link or nothing: it has to appear whole and in one step.
+    refuseTakenDatabase(target)
+    try {
+      steps.link(staged, target)
+    } catch (error) {
+      const code = codeOf(error)
+      if (code === 'EEXIST') throw new RestoreError(`${target} already exists; a restore never overwrites. Choose a new file.`)
+      throw new RestoreError(`The database could not be published at ${target}: the filesystem did not make a hard link (${code}). Nothing was written there; restore into a folder on a filesystem with hard links.`)
+    }
+  } catch (error) {
+    throw explain(error, attempt.undo(), 'Nothing was restored.')
   }
-  return { database: target, databaseBytes: database.byteLength, media }
+
+  // The restore is complete here. Nothing below may take it back or call it a failure.
+  const warnings: string[] = []
+  try {
+    attempt.flushFolder(dirname(target))
+  } catch (error) {
+    warnings.push(`The folder of ${target} could not be flushed to the disk (${codeOf(error)}).`)
+  }
+  warnings.push(...attempt.finish())
+  return { database: target, databaseBytes: database.byteLength, media: mediaTarget ? { directory: mediaTarget, files: pictures.size } : null, warnings }
+}
+
+function publishMedia(attempt: Attempt, staged: string, mediaTarget: string, names: readonly string[], database: string): void {
+  try {
+    attempt.claim(mediaTarget)
+  } catch (error) {
+    if (codeOf(error) !== 'EEXIST') throw error
+    throw new RestoreError(`${mediaTarget} already exists (it appeared while the restore was being prepared); nothing there was changed. Choose a new folder.`)
+  }
+  attempt.mark(join(mediaTarget, INCOMPLETE_RESTORE), `A restore is being written here. It is finished only if this database file exists: ${database}\n`)
+  const folders = new Set<string>([mediaTarget])
+  for (const name of names) {
+    const final = join(mediaTarget, ...name.split('/'))
+    attempt.ensureFolders(dirname(final))
+    folders.add(dirname(final))
+    try {
+      attempt.put(join(staged, ...name.split('/')), final)
+    } catch (error) {
+      if (codeOf(error) !== 'EEXIST') throw error
+      throw new RestoreError(`${final} appeared while the restore was being made; it was not replaced.`)
+    }
+  }
+  for (const folder of folders) attempt.flushFolder(folder)
+  attempt.flushFolder(dirname(mediaTarget))
 }
 
 /** Decrypts one file, the way the documentation says to do it by hand; writes a new file only. */

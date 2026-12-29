@@ -10,6 +10,10 @@ commands and counts; this file has the reasoning, the matrix and the procedures.
 > **Since TASK 48** (`integration/release-1`, see [INTEGRATION_REPORT.md](../release/INTEGRATION_REPORT.md)) the single-file backup of TASK 46.1 is in
 > `server/src/modules/backups/singleFile.ts`, unchanged; `backups/local.ts` there is the operational hardening line's folder backup and restore. File and line references below are
 > to the feature branch as it was audited.
+>
+> **Since TASK 48.1** the folder backup and restore of `local.ts` prepare and check everything in a staging folder, publish the manifest (backup) or the database (restore) last, and
+> take back what a failed attempt made. A restore now refuses a pictures folder that exists, even an empty one. What is and is not guaranteed:
+> [RESTORE_DRILL.md](../operations/RESTORE_DRILL.md). It changes nothing in the verdict below: nothing was verified in production, on Linux or on Render's disk.
 
 ## Verdict
 

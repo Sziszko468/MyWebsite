@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import type { Database } from '../../db/database.ts'
 import { migrationStatus } from '../../db/migrate.ts'
+import { randomToken } from '../../lib/crypto.ts'
 import { iso, type Clock } from '../../lib/time.ts'
 import { BackupCryptoError, encryptBackup, keyIdOf } from './crypto.ts'
 import { BackupError } from './errors.ts'
@@ -96,7 +97,8 @@ export function createBackupSet(options: { db: Database; mediaDir: string; key: 
 
   async function* files(): AsyncGenerator<BackupFile> {
     // A consistent copy of the live database in one file, taken while the server runs; the temporary file is always removed.
-    const snapshot = join(tmpdir(), `portfolio-${process.pid}-${Date.now()}.sqlite`)
+    // A name of its own: two backups started in the same millisecond must not share, or remove, each other's copy.
+    const snapshot = join(tmpdir(), `portfolio-${process.pid}-${randomToken(9)}.sqlite`)
     let fileCount = 0
     let totalBytes = 0
     let database: BackupFile
