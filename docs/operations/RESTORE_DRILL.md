@@ -42,7 +42,7 @@ A snapshot is a plain SQLite file named `pre-v<from>-to-v<to>-<time>.sqlite` in 
 In this order:
 
 1. **Refuses unsafe paths**, before reading anything: the live database and its `-wal`, `-shm`, `-journal` files; anything inside the backup folder; a database and a pictures folder that are the same place or inside one another; a database path where something is (also a left-over `-wal`, `-shm` or `-journal` beside it); **a pictures folder that exists at all, even an empty one**. The command also refuses anything after the two paths that is not `--media <folder>` (a flag typed wrong, or an empty value), instead of restoring without the pictures.
-2. **Verifies the whole backup** (as `verify` does).
+2. **Verifies the whole backup** (as `verify` does). A folder that holds `.backup-incomplete` fails here, whatever else is in it: nothing is staged and nothing is created.
 3. **Stages** the database in `<database file>.restoring-<random>/` and the pictures in `<pictures folder>.restoring-<random>/`, beside where they are going, so on the same filesystem. Each file is flushed, read back and compared with the manifest's SHA-256; the staged database is opened and passes SQLite's integrity check.
 4. **Creates the pictures folder** (only if nothing has the name), puts `.restore-incomplete` in it, and places each picture: a hard link, or, where the filesystem makes none, a new file that is copied into.
 5. **Names the database last**, with a hard link. There is no fallback for this one step.
@@ -63,7 +63,18 @@ What cannot:
 - **Space:** beside the destinations, room for the database once, and for the pictures once (twice where there are no hard links).
 - The staged database gets the integrity and migration-history checks; **foreign keys are not checked** by a folder restore (the single-file `backup <file>` checks them when it is made).
 
-Making a backup folder (`backup create <folder>`) works the same way: everything is written to `<folder>.writing-<random>/`, has to pass `verify` there, and is then placed under its names with the manifest **last**; a folder without a manifest is not a backup, and `.backup-incomplete` in it says it was not finished. A failed attempt leaves the destination as it was (absent, or empty). A destination inside the pictures folder, or one that holds anything, is refused. A killed process can leave the `.writing-` folder (plain copies when no key is set) and a destination with the marker: delete both.
+Making a backup folder (`backup create <folder>`) works the same way: everything is written to `<folder>.writing-<random>/`, has to pass `verify` there, and is then placed under its names with the manifest **last**; only then is `.backup-incomplete` removed, and that is the last step of the backup. A failed attempt leaves the destination as it was (absent, or empty), unless something there cannot be removed: the error names it, and the marker stays. A destination inside the pictures folder, or one that holds anything, is refused. A killed process can leave the `.writing-` folder (plain copies when no key is set) and a destination with the marker (below).
+
+## A folder that holds `.backup-incomplete`
+
+**The marker decides.** `verify` rejects the folder (exit 1) and `restore` refuses it (exit 1, nothing created), even when every file and the manifest are there and every hash is right. A process stopped after the manifest was placed and before the marker was removed leaves exactly that; so does a marker that cannot be removed. When it cannot be told whether the marker is there (a permission or disk error), the folder is rejected too. Neither command removes the marker.
+
+What to do:
+
+1. **Do not delete the marker and trust the folder.** Keep the folder for now.
+2. Find out why it is there: the error of the `create` that failed (disk full, a file held by another program, permission), a restart, a killed process.
+3. Make the backup again into a new folder (`backup create <new folder>`), or download the day's folder from Drive again, and run `verify` on it. When that passes, delete the unfinished folder and any `<folder>.writing-*` beside it.
+4. Only if there is no other backup and the data is gone: copy the unfinished folder, remove the marker **from the copy only**, run `verify` on the copy, `restore` it to scratch paths, start a throw-away server on them and look at the content before using any of it. A copy that does not pass `verify` is not to be used.
 
 ## The drill of 2026-12-29
 
@@ -126,7 +137,18 @@ Backup OK: 4 file(s) checked, database 1937408 bytes, encrypted (key id 7cf33111
 
 In part 7, in order: `verify` and `restore` of a copy with one byte changed, `restore` onto the database already restored, onto a used and onto an empty pictures folder, `--media` with no folder, onto the live database and its `-wal`, `create` into a used folder, and `restore` with another key. Each ended with exit 1. Before this change the empty pictures folder was accepted, and `--media` with no folder restored the database alone and reported success.
 
-The same checks run in the test suite on every change: `server/test/backupRestore.test.ts` (verify of a plain and an encrypted backup, changes and missing files, restore, refusals, decrypt by hand, the `backup` commands with their exit codes), `server/test/backupFailureSafety.test.ts` (every step of a restore and of a backup made to fail by an injected error; names appearing in the middle; two attempts at once, in one process and in several; a process killed half way) and `server/test/migrationSnapshot.test.ts`. Booting a server on the restored copy is part of the drill only; the tests stop at opening the restored file.
+The same checks run in the test suite on every change: `server/test/backupRestore.test.ts` (verify of a plain and an encrypted backup, changes and missing files, restore, refusals, decrypt by hand, the `backup` commands with their exit codes), `server/test/backupFailureSafety.test.ts` (every step of a restore and of a backup made to fail by an injected error; names appearing in the middle; two attempts at once, in one process and in several; a process killed half way; a folder that is marked unfinished) and `server/test/migrationSnapshot.test.ts`. Booting a server on the restored copy is part of the drill only; the tests stop at opening the restored file.
+
+**Repeated the same day after TASK 48.2** (the same script, the same results) with one more part, a complete copy of the backup with `.backup-incomplete` added:
+
+```
+== 8. a complete backup that still holds .backup-incomplete
+Backup NOT OK: 4 file(s) checked, database 1937408 bytes, encrypted (key id d8204a06), schema version 40, made 2026-12-29T15:51:10.491Z.
+PROBLEM: .backup-incomplete: this folder is marked as unfinished (a backup into it did not complete), so it is not accepted. Make a new backup; do not just delete this file (docs/operations/RESTORE_DRILL.md).
+PROBLEM: .backup-incomplete: this folder is marked as unfinished (a backup into it did not complete), so it is not accepted. Make a new backup; do not just delete this file (docs/operations/RESTORE_DRILL.md).
+The backup did not pass its checks, so nothing was restored.
+nothing was made at either destination; the folder, marker included, is unchanged
+```
 
 ### What this drill does not prove
 

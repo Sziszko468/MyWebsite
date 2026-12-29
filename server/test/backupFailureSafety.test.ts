@@ -554,6 +554,7 @@ describe('a backup that fails leaves no backup behind', () => {
     ['placing a picture', (destination) => placing((name) => name === join(destination, 'media', 'nested', 'c3d4.webp'))],
     ['placing the manifest', (destination) => placing((name) => name === join(destination, 'manifest.json'))],
     ['flushing the destination', (destination) => failing('flushFolder', (path) => path === destination)],
+    ['removing the marker (once)', (destination) => failing('remove', nth(1, (path) => path === join(destination, INCOMPLETE_BACKUP)), 'EBUSY')],
   ]
 
   for (const [kind, prepare] of [['a new destination', () => undefined], ['an empty destination', (path: string) => mkdirSync(path)]] as [string, (path: string) => void][]) {
@@ -778,7 +779,7 @@ await writeBackupToDirectory({ db: new Database(${JSON.stringify(database)}), me
 `,
     )
     expect(spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', script], { encoding: 'utf8', timeout: 60_000 }).status).toBe(9)
-    expect(verifyBackupDirectory(destination, null).problems[0]).toMatch(/^manifest\.json: missing/)
+    expect(verifyBackupDirectory(destination, null).problems).toEqual([expect.stringMatching(MARKED), expect.stringMatching(/^manifest\.json: missing/)])
     expect(existsSync(join(destination, INCOMPLETE_BACKUP))).toBe(true)
     expect(() => restoreBackup({ directory: destination, key: null, target: join(parent, 'r.sqlite') })).toThrow(/did not pass its checks/)
     await expect(make(t, destination)).rejects.toThrow(/is not empty/)
@@ -798,6 +799,198 @@ await writeBackupToDirectory({ db: new Database(${JSON.stringify(database)}), me
     }
     await expect(Promise.all([read(), read()])).resolves.toEqual([4, 4])
     expect(statSync(t.mediaDir).isDirectory()).toBe(true)
+  })
+})
+
+// ---- a folder that is marked as unfinished is not a backup (TASK 48.2) ------------------------------------------------------------
+
+const MARKED = /^\.backup-incomplete: this folder is marked as unfinished/
+
+/** The `backup` command as an operator runs it, with nothing from this machine's environment but what Node needs to start. */
+function cli(place: string, args: string[]) {
+  return spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, 'server', 'src', 'cli.ts'), 'backup', ...args], {
+    env: { PATH: process.env.PATH ?? '', SystemRoot: process.env.SystemRoot ?? '', TEMP: process.env.TEMP ?? '', TMP: process.env.TMP ?? '', APP_ENV: 'development', DATABASE_PATH: join(place, 'live.sqlite'), EMAIL_PROVIDER: 'none' },
+    encoding: 'utf8',
+    timeout: 60_000,
+  })
+}
+
+/** A backup with everything in place, manifest included, that still holds the marker: what an interruption just before the last step leaves. */
+async function marked(key: Buffer | null = null) {
+  const made = await source(key)
+  expect(verifyBackupDirectory(made.backup, key)).toMatchObject({ ok: true, problems: [], files: 3 })
+  writeFileSync(join(made.backup, INCOMPLETE_BACKUP), 'left behind')
+  return { ...made, before: tree(made.backup) }
+}
+
+describe('a folder that holds .backup-incomplete is rejected, whatever else is in it', () => {
+  it.each([['plain', null], ['encrypted', KEY]])('is rejected by verification although the manifest and every file are right (%s), and the marker is left as it is', async (_name, key) => {
+    const { backup, before } = await marked(key)
+    const report = verifyBackupDirectory(backup, key)
+    expect(report.ok).toBe(false)
+    expect(report.problems).toEqual([expect.stringMatching(MARKED)])
+    expect(report.warnings).toEqual([])
+    expect(report.files).toBe(3)
+    expect(readFileSync(join(backup, INCOMPLETE_BACKUP), 'utf8')).toBe('left behind')
+    expect(tree(backup)).toEqual(before)
+  })
+
+  it('is not restored: nothing is made at either destination and the folder is unchanged', async () => {
+    const { backup, before } = await marked()
+    const place = scratch('cc-482-restore-')
+    expect(() => restoreBackup({ directory: backup, key: null, target: join(place, 'new', 'app.sqlite'), mediaTarget: join(place, 'media') })).toThrow(
+      expect.objectContaining({ message: 'The backup did not pass its checks, so nothing was restored.', problems: [expect.stringMatching(MARKED)] }),
+    )
+    expect(readdirSync(place)).toEqual([])
+    expect(tree(backup)).toEqual(before)
+  })
+
+  it('makes `backup verify` exit with 1 and say why', async () => {
+    const { backup, before } = await marked()
+    const result = cli(scratch('cc-482-cli-verify-'), ['verify', backup])
+    expect(result.status).toBe(1)
+    expect(result.stdout).toMatch(/^Backup NOT OK:/)
+    expect(result.stdout).toContain('PROBLEM: .backup-incomplete: this folder is marked as unfinished')
+    expect(tree(backup)).toEqual(before)
+  }, 90_000)
+
+  it('makes `backup restore` exit with 1, say why, and create neither the database nor the pictures folder', async () => {
+    const { backup, before } = await marked()
+    const place = scratch('cc-482-cli-restore-')
+    const result = cli(place, ['restore', backup, join(place, 'app.sqlite'), '--media', join(place, 'media')])
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('PROBLEM: .backup-incomplete: this folder is marked as unfinished')
+    expect(result.stderr).toContain('nothing was restored')
+    expect(result.stdout).toBe('')
+    expect(readdirSync(place)).toEqual([])
+    expect(tree(backup)).toEqual(before)
+  }, 90_000)
+
+  it('is rejected in the moment the backup itself has placed the manifest and not yet removed the marker', async () => {
+    const t = await setupBackup()
+    current = t
+    const destination = join(scratch('cc-482-moment-'), 'created')
+    let seen: string[] | null = null
+    const steps: Partial<StagingSteps> = {
+      link: (from, to) => {
+        NODE_STAGING_STEPS.link(from, to)
+        if (to === join(destination, 'manifest.json')) seen = verifyBackupDirectory(destination, null).problems
+      },
+    }
+    await writeBackupToDirectory({ db: t.server.db, mediaDir: t.mediaDir, key: null, clock: t.server.clock, directory: destination, steps })
+    expect(seen).toEqual([expect.stringMatching(MARKED)])
+    expect(verifyBackupDirectory(destination, null)).toMatchObject({ ok: true, problems: [], warnings: [] })
+  })
+
+  it('stays rejected when the process is killed after the manifest and before the marker is removed', async () => {
+    const t = await setupBackup()
+    current = t
+    const parent = scratch('cc-482-killed-')
+    const signals = scratch('cc-482-signals-')
+    const database = join(signals, 'source.sqlite')
+    const db = new Database(database)
+    migrate(db, new TestClock())
+    db.close()
+    const destination = join(parent, 'created')
+    const script = join(signals, 'killed.mjs')
+    writeFileSync(
+      script,
+      `import { writeBackupToDirectory, INCOMPLETE_BACKUP } from ${module_('modules/backups/local.ts')}
+import { NODE_STAGING_STEPS } from ${module_('modules/backups/staging.ts')}
+import { Database } from ${module_('db/database.ts')}
+await writeBackupToDirectory({ db: new Database(${JSON.stringify(database)}), mediaDir: ${JSON.stringify(t.mediaDir)}, key: null, clock: { now: () => new Date() }, directory: ${JSON.stringify(destination)}, steps: {
+  remove: (path) => { if (path.endsWith(INCOMPLETE_BACKUP)) process.exit(9); NODE_STAGING_STEPS.remove(path) },
+} })
+`,
+    )
+    expect(spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', script], { encoding: 'utf8', timeout: 60_000 }).status).toBe(9)
+    expect(readdirSync(destination).sort()).toEqual([INCOMPLETE_BACKUP, 'database.sqlite', 'manifest.json', 'media'])
+    expect(verifyBackupDirectory(destination, null).problems).toEqual([expect.stringMatching(MARKED)])
+    expect(() => restoreBackup({ directory: destination, key: null, target: join(parent, 'r.sqlite') })).toThrow(/did not pass its checks/)
+    expect(existsSync(join(parent, 'r.sqlite'))).toBe(false)
+  }, 90_000)
+
+  it('is not reported as made when its marker will not go: the files are taken back and what is left is rejected', async () => {
+    const t = await setupBackup()
+    current = t
+    const parent = scratch('cc-482-stuck-')
+    const destination = join(parent, 'created')
+    const stuck = failing('remove', (path) => path === join(destination, INCOMPLETE_BACKUP), 'EBUSY')
+    await expect(writeBackupToDirectory({ db: t.server.db, mediaDir: t.mediaDir, key: null, clock: t.server.clock, directory: destination, steps: stuck.steps })).rejects.toThrow(
+      /EBUSY.*No backup was made\..*could not be removed, delete them by hand: .*\.backup-incomplete/,
+    )
+    expect(stuck.fired.count).toBeGreaterThan(0)
+    expect(readdirSync(destination)).toEqual([INCOMPLETE_BACKUP])
+    expect(verifyBackupDirectory(destination, null).problems[0]).toMatch(MARKED)
+    expect(() => restoreBackup({ directory: destination, key: null, target: join(parent, 'r.sqlite') })).toThrow(/did not pass its checks/)
+    expect(readdirSync(parent)).toEqual(['created'])
+  })
+
+  it('is rejected with all its files when nothing in it can be removed, and only the marker is what is wrong with it', async () => {
+    const t = await setupBackup()
+    current = t
+    const parent = scratch('cc-482-frozen-')
+    const destination = join(parent, 'created')
+    const frozen = failing('remove', (path) => path.startsWith(destination + sep), 'EPERM')
+    await expect(writeBackupToDirectory({ db: t.server.db, mediaDir: t.mediaDir, key: null, clock: t.server.clock, directory: destination, steps: frozen.steps })).rejects.toThrow(/No backup was made/)
+    expect(readdirSync(destination).sort()).toEqual([INCOMPLETE_BACKUP, 'database.sqlite', 'manifest.json', 'media'])
+    expect(verifyBackupDirectory(destination, null)).toMatchObject({ ok: false, files: 3, problems: [expect.stringMatching(MARKED)] })
+    expect(() => restoreBackup({ directory: destination, key: null, target: join(parent, 'r.sqlite') })).toThrow(/did not pass its checks/)
+    expect(readdirSync(parent)).toEqual(['created'])
+  })
+
+  it('keeps a complete backup complete when only the flush after the marker fails', async () => {
+    const t = await setupBackup()
+    current = t
+    const destination = join(scratch('cc-482-flush-'), 'created')
+    const late = failing('flushFolder', (path) => path === destination && !existsSync(join(destination, INCOMPLETE_BACKUP)))
+    const made = await writeBackupToDirectory({ db: t.server.db, mediaDir: t.mediaDir, key: null, clock: t.server.clock, directory: destination, steps: late.steps })
+    expect(late.fired.count).toBe(1)
+    expect(made.warnings).toEqual([expect.stringMatching(/could not be flushed to the disk \(EIO\)/)])
+    expect(verifyBackupDirectory(destination, null)).toMatchObject({ ok: true, warnings: [] })
+  })
+
+  it.each([['plain', null], ['encrypted', KEY]])('does not change anything for a backup without the marker (%s): it verifies and restores', async (_name, key) => {
+    const { t, backup } = await source(key)
+    expect(existsSync(join(backup, INCOMPLETE_BACKUP))).toBe(false)
+    const report = verifyBackupDirectory(backup, key)
+    expect(report).toMatchObject({ ok: true, problems: [], warnings: [], encrypted: key !== null, files: 3, manifest: { format: 1 } })
+    const place = scratch('cc-482-valid-')
+    const result = restoreBackup({ directory: backup, key, target: join(place, 'app.sqlite'), mediaTarget: join(place, 'media') })
+    expectRestored(t, result.database, result.media!.directory)
+    expect(sha256Of(readFileSync(result.database))).toBe(report.manifest!.database.sha256)
+  })
+
+  it('looks for the marker in the backup folder only: the same name among the pictures, or a name like it, is an ordinary file', async () => {
+    const t = await setupBackup()
+    current = t
+    writeFileSync(join(t.mediaDir, INCOMPLETE_BACKUP), 'a picture by an odd name')
+    writeFileSync(join(t.mediaDir, 'nested', INCOMPLETE_BACKUP), 'another')
+    const backup = join(scratch('cc-482-elsewhere-'), 'created')
+    await writeBackupToDirectory({ db: t.server.db, mediaDir: t.mediaDir, key: null, clock: t.server.clock, directory: backup })
+    writeFileSync(join(backup, `${INCOMPLETE_BACKUP}.txt`), 'not it')
+    writeFileSync(join(backup, 'backup-incomplete'), 'not it either')
+    expect(verifyBackupDirectory(backup, null)).toMatchObject({ ok: true, problems: [], files: 5 })
+  })
+
+  it('counts whatever has the name, a folder too', async () => {
+    const { backup } = await source()
+    mkdirSync(join(backup, INCOMPLETE_BACKUP))
+    expect(verifyBackupDirectory(backup, null).problems).toEqual([expect.stringMatching(MARKED)])
+  })
+
+  it.each(['EACCES', 'EPERM', 'EIO'])('is not accepted when it cannot be told whether the marker is there (%s)', async (code) => {
+    const { backup } = await source()
+    const before = tree(backup)
+    const blind = failing('inspect', (path) => path === join(backup, INCOMPLETE_BACKUP), code)
+    const report = verifyBackupDirectory(backup, null, blind.steps)
+    expect(blind.fired.count).toBe(1)
+    expect(report.ok).toBe(false)
+    expect(report.problems).toEqual([expect.stringContaining(`could not be checked whether this backup is unfinished (${code})`)])
+    const place = scratch('cc-482-blind-')
+    expect(() => restoreBackup({ directory: backup, key: null, target: join(place, 'app.sqlite'), mediaTarget: join(place, 'media'), steps: blind.steps })).toThrow(/did not pass its checks/)
+    expect(readdirSync(place)).toEqual([])
+    expect(tree(backup)).toEqual(before)
   })
 })
 

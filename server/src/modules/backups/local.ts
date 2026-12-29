@@ -20,7 +20,8 @@ import { Attempt, NODE_STAGING_STEPS, type StagingSteps } from './staging.ts'
  *
  * A backup and a restore are prepared in a staging folder and checked there before anything gets its final name (`staging.ts`). What says
  * "finished" comes last: the manifest of a backup, the database of a restore. While the files around it are being placed, the folder
- * holds a marker file that says it is not finished.
+ * holds a marker file that says it is not finished. A backup folder that holds `INCOMPLETE_BACKUP` is rejected whatever else is in it:
+ * removing that file is the last step of making a backup.
  *
  * Problems are reported by file name (a name in a backup is not a secret) and never by content.
  */
@@ -77,11 +78,12 @@ export async function writeBackupToDirectory(options: { db: Database; mediaDir: 
   refuseUsedFolder(directory)
 
   const attempt = new Attempt(steps)
+  const written: string[] = []
+  let summary: BackupSummary
   try {
     attempt.ensureFolders(dirname(directory))
     const staging = attempt.stage(`${directory}.writing-`)
     const set = createBackupSet({ db: options.db, mediaDir: options.mediaDir, key: options.key, clock: options.clock })
-    const written: string[] = []
     for await (const file of set.files()) {
       if (hasUnsafeSegment(file.storedName)) throw new RestoreError('A file name in the backup is not acceptable.')
       const path = join(staging, ...file.storedName.split('/'))
@@ -90,18 +92,30 @@ export async function writeBackupToDirectory(options: { db: Database; mediaDir: 
       steps.flush(path)
       written.push(file.storedName)
     }
-    const checked = readBackup(staging, options.key, false).report
+    const checked = readBackup(staging, options.key, false, steps.inspect).report
     if (!checked.ok || checked.warnings.length > 0) throw new RestoreError('The backup that was written did not pass its own checks, so it was not published.', [...checked.problems, ...checked.warnings])
 
     publishBackup(attempt, staging, directory, written)
-    const warnings = attempt.finish()
-    return { ...set.summary(), directory, files: written, warnings }
+    summary = set.summary()
   } catch (error) {
     throw explain(error, attempt.undo(), 'No backup was made.')
   }
+
+  // The marker is gone, so the backup is complete. Nothing below may take it back or call it a failure.
+  const warnings: string[] = []
+  try {
+    attempt.flushFolder(directory)
+  } catch (error) {
+    warnings.push(`The folder ${directory} could not be flushed to the disk (${codeOf(error)}).`)
+  }
+  warnings.push(...attempt.finish())
+  return { ...summary, directory, files: written, warnings }
 }
 
-/** Gives the staged files their names in the destination. The marker is what only one writer can create; the manifest, last in `names`, is what makes it a backup. */
+/**
+ * Gives the staged files their names in the destination. The marker is what only one writer can create. The manifest is the last of
+ * `names` to be placed, and the folder counts as a backup only once the marker has been removed after it.
+ */
 function publishBackup(attempt: Attempt, staging: string, directory: string, names: readonly string[]): void {
   if (!existsSync(directory)) {
     try {
@@ -113,7 +127,7 @@ function publishBackup(attempt: Attempt, staging: string, directory: string, nam
   refuseUsedFolder(directory)
   const taken = () => new RestoreError(`${directory} was taken by something else while the backup was being made; nothing there was replaced. Choose a new folder.`)
   try {
-    attempt.mark(join(directory, INCOMPLETE_BACKUP), 'A backup is being written here. Without manifest.json (or manifest.json.enc) this folder is not a backup.\n')
+    attempt.mark(join(directory, INCOMPLETE_BACKUP), 'A backup is being written here, or one stopped before it finished. While this file exists the folder is not a backup, whatever else is in it.\n')
   } catch (error) {
     throw codeOf(error) === 'EEXIST' ? taken() : error
   }
@@ -137,6 +151,8 @@ function publishBackup(attempt: Attempt, staging: string, directory: string, nam
   place(manifest)
   attempt.flushFolder(directory)
   attempt.flushFolder(dirname(directory))
+  // Only now, with everything on the disk. A folder with the marker is rejected, so a backup whose marker will not go was not made.
+  attempt.unmark()
 }
 
 export interface BackupReport {
@@ -199,7 +215,30 @@ function inspectDatabase(file: string): { problems: string[]; version: number | 
   return { problems, version }
 }
 
-function readBackup(directory: string, key: Buffer | null, keepPictures: boolean): Loaded {
+/** Why a folder is not a finished backup, or null. Only `ENOENT` says there is no marker: any other failure leaves that unknown. */
+function unfinished(root: string, inspect: StagingSteps['inspect']): string | null {
+  try {
+    inspect(join(root, INCOMPLETE_BACKUP))
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return null
+    return `${INCOMPLETE_BACKUP}: it could not be checked whether this backup is unfinished (${codeOf(error)}), so it is not accepted.`
+  }
+  return `${INCOMPLETE_BACKUP}: this folder is marked as unfinished (a backup into it did not complete), so it is not accepted. Make a new backup; do not just delete this file (docs/operations/RESTORE_DRILL.md).`
+}
+
+function readBackup(directory: string, key: Buffer | null, keepPictures: boolean, inspect: StagingSteps['inspect']): Loaded {
+  const loaded = readFiles(directory, key, keepPictures)
+  // The marker outweighs everything else in the folder. It is looked for after the files were read, whatever they turned out to be.
+  const marked = existsSync(directory) && statSync(directory).isDirectory() ? unfinished(resolve(directory), inspect) : null
+  if (marked) {
+    loaded.report.problems.unshift(marked)
+    loaded.report.ok = false
+  }
+  return loaded
+}
+
+/** What the files in the folder say about it. */
+function readFiles(directory: string, key: Buffer | null, keepPictures: boolean): Loaded {
   const problems: string[] = []
   const warnings: string[] = []
   const contents = new Map<string, Buffer>()
@@ -274,7 +313,8 @@ function readBackup(directory: string, key: Buffer | null, keepPictures: boolean
   }
 
   const known = new Set(entries.flatMap((entry) => (typeof entry?.name === 'string' ? [entry.name, `${entry.name}${ENCRYPTED_SUFFIX}`] : [])))
-  known.add(MANIFEST_NAME).add(`${MANIFEST_NAME}${ENCRYPTED_SUFFIX}`)
+  // The marker is not an ignored file: `readBackup` rejects the folder for it.
+  known.add(MANIFEST_NAME).add(`${MANIFEST_NAME}${ENCRYPTED_SUFFIX}`).add(INCOMPLETE_BACKUP)
   for (const name of walk(root)) if (!known.has(name)) warnings.push(`${name}: not in the manifest (ignored).`)
 
   // The database must be a whole SQLite file, not only the right bytes: open it read-only and let SQLite check itself.
@@ -299,8 +339,8 @@ function readBackup(directory: string, key: Buffer | null, keepPictures: boolean
 }
 
 /** Checks a backup folder (downloaded from Drive, or made by `writeBackupToDirectory`) without changing anything. */
-export function verifyBackupDirectory(directory: string, key: Buffer | null): BackupReport {
-  return readBackup(directory, key, false).report
+export function verifyBackupDirectory(directory: string, key: Buffer | null, steps: Partial<StagingSteps> = {}): BackupReport {
+  return readBackup(directory, key, false, steps.inspect ?? NODE_STAGING_STEPS.inspect).report
 }
 
 export interface RestoreResult {
@@ -348,7 +388,7 @@ export function restoreBackup(options: { directory: string; key: Buffer | null; 
   const mediaTarget = options.mediaTarget ? resolve(options.mediaTarget) : null
   refuseUnsafePaths(resolve(options.directory), target, mediaTarget, options.protectedPaths ?? [])
 
-  const { report, contents } = readBackup(options.directory, options.key, true)
+  const { report, contents } = readBackup(options.directory, options.key, true, steps.inspect)
   if (!report.ok || !report.manifest) throw new RestoreError('The backup did not pass its checks, so nothing was restored.', report.problems)
   const database = contents.get(DATABASE_NAME)
   if (!database) throw new RestoreError('The backup has no database.')

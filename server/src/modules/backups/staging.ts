@@ -1,4 +1,4 @@
-import { closeSync, constants, copyFileSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { NODE_STEPS, type PublishSteps } from './singleFile.ts'
 
@@ -8,8 +8,8 @@ import { NODE_STEPS, type PublishSteps } from './singleFile.ts'
  *
  *   - no step can replace a file. A final name is taken by a hard link or by creating the file exclusively. There is no rename anywhere:
  *     a rename replaces what has the name (on Windows even when a folder is renamed onto a file).
- *   - what says "this is complete" is published last (the manifest of a backup, the database of a restore), so what a killed process
- *     leaves behind is never taken for a finished one.
+ *   - what says "this is complete" comes last (for a backup the manifest and then the removal of its marker, for a restore the
+ *     database), so what a killed process leaves behind is never taken for a finished one.
  *   - a failed attempt takes back what it made, one file and one empty folder at a time. A folder is removed with its contents only when
  *     it is the attempt's own staging folder.
  */
@@ -30,6 +30,8 @@ export interface StagingSteps extends PublishSteps {
   removeStage(path: string): void
   /** Writes a folder's list of names through to the disk, where the platform can. */
   flushFolder(path: string): void
+  /** Looks for a name without following it: throws `ENOENT` when nothing has it, and anything else when that cannot be told. */
+  inspect(path: string): void
 }
 
 /** Filesystems that have no way to flush a folder say so with one of these. */
@@ -43,6 +45,7 @@ export const NODE_STAGING_STEPS: StagingSteps = {
   copy: (from, to) => copyFileSync(from, to, constants.COPYFILE_EXCL),
   removeFolder: (path) => rmdirSync(path),
   removeStage: (path) => rmSync(path, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
+  inspect: (path) => void lstatSync(path),
   flushFolder(path) {
     // Node cannot open a folder for flushing on Windows.
     if (process.platform === 'win32') return
@@ -141,6 +144,12 @@ export class Attempt {
 
   flushFolder(path: string): void {
     this.steps.flushFolder(path)
+  }
+
+  /** Removes the marker, which declares the folder finished. Throws when it will not go; the marker then still counts, and `undo` knows it. */
+  unmark(): void {
+    if (this.marker) this.steps.remove(this.marker)
+    this.marker = null
   }
 
   /** After success: the staging folders and the marker go. Returns a sentence for each thing that would not. */

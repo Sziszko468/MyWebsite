@@ -251,6 +251,24 @@ On `integration/release-1`, Windows 11 (NTFS), Node 22. Two defects, both reprod
 
 Not run: browser journeys and accessibility audits (no screen changed). Not verified: Render's disk or any other production filesystem, the restore drill on Linux (CI runs the tests there, not the drill), the real Google Drive, a really full disk, a second filesystem, a filesystem without hard links (those three are injected errors), power loss. The Cloudflare `Workers Builds` check still fails; its log is only in the Cloudflare dashboard and was not read.
 
+## TASK 48.2: a folder that is marked as unfinished is not a backup
+
+On `integration/release-1`, Windows 11 (NTFS), Node 22. The gap (found reading TASK 48.1): `verify` did not look at `.backup-incomplete`, so a process stopped after the manifest was placed and before the marker was removed left a folder that verified and restored; and a marker that would not go was only a warning beside `Backup written to …`. Now the marker decides ([RESTORE_DRILL.md](../operations/RESTORE_DRILL.md)), and removing it is the last step of making a backup.
+
+| Check | Result |
+| --- | --- |
+| New tests in `server/test/backupFailureSafety.test.ts`, run on the code before the fix | 17 failed, which is the gap |
+| The same file after the fix | **97 / 97** (78 before) |
+| Deliberate faults (scratch script, 9: the marker not looked for; an inspection error taken as absent; only a warning; ignored when other problems exist; removal left to the clean-up; removed before the manifest; a late flush failure undoing the backup; restore not using the given inspection; the marker listed as an ignored file) | **9 / 9 caught** |
+| `backupRestore`; reliability and Drive; release readiness and migration snapshot files | **16 / 16**; **35 / 35**; **54 / 54** |
+| `npm test` (whole suite, default parallelism) | 217 files, **4932 / 4932** |
+| `npx tsc -b`, `npm run lint` | exit 0, exit 0 |
+| `npm run i18n` | OK: 0 errors, 0 warnings; Hunspell HU, EN, NL: 0 words not found |
+| `npm run build`, `npm run check:seo` | exit 0; OK: 131 files, 100 indexable, 31 noindex |
+| Restore drill with real processes, with a marked copy of the backup added | passed |
+
+Not run: Linux (no local Linux environment; the commit of this task was not pushed, so CI has not seen it), browser journeys and accessibility audits (no screen changed). Not verified: Render's disk, a production restore drill, the real Google Drive, power loss. The Cloudflare `Workers Builds` check failure is unresolved.
+
 ## Defects found and fixed during verification
 
 | Found by | Defect | Fix |

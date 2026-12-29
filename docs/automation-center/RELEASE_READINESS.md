@@ -14,6 +14,10 @@ commands and counts; this file has the reasoning, the matrix and the procedures.
 > **Since TASK 48.1** the folder backup and restore of `local.ts` prepare and check everything in a staging folder, publish the manifest (backup) or the database (restore) last, and
 > take back what a failed attempt made. A restore now refuses a pictures folder that exists, even an empty one. What is and is not guaranteed:
 > [RESTORE_DRILL.md](../operations/RESTORE_DRILL.md). It changes nothing in the verdict below: nothing was verified in production or on Render's disk (the test suite has passed on Linux in CI).
+>
+> **Since TASK 48.2** `.backup-incomplete` decides: `backup verify` rejects and `backup restore` refuses a folder that holds it, whatever else is in it, and also when it cannot be
+> checked. Removing it is the last step of making a backup, and a marker that will not go fails the backup. Still open, and not resolved by this: Render's filesystem is unverified,
+> no restore drill has run in production, the real Google Drive is unverified and the Cloudflare `Workers Builds` check fails.
 
 ## Verdict
 
