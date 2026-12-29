@@ -80,7 +80,9 @@ describe('the policy covers every route of the administration', () => {
   })
 })
 
-describe('what the server does with each policy line', () => {
+// These walk every route of the administration, several requests each. With the routes of the integrated release (162, TASK 48) one of them
+// takes over four seconds on its own, too close to the default five to survive a busy machine.
+describe('what the server does with each policy line', { timeout: 30_000 }, () => {
   it('answers 401 to every protected route without a session', async () => {
     const bad: string[] = []
     for (const route of protectedRoutes()) {
