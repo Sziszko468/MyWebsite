@@ -271,7 +271,8 @@ const valueOf = async (page, name) => (await card(page, name).locator('p').first
   })
 
   await step('every chart has its numbers as a table, and an alert is a record with a reason and a next step', async () => {
-    await open(page, '?section=financial')
+    // A fixed period: the synthetic records end on 2026-11-03, so "the last 30 days" leaves every chart empty (no table to open) from December 2026 on.
+    await open(page, '?section=financial&period=custom&from=2026-01-01&to=2026-11-03')
     const figures = await page.locator('figure').count()
     expect(figures > 0, 'there are charts')
     expect((await page.locator('figure details table').count()) === (await page.locator('figure:has(details)').count()), 'every chart with a table has the table')

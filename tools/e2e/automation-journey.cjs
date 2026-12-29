@@ -277,7 +277,8 @@ const dayOffset = (days) => new Date(Date.now() + days * 86_400_000).toISOString
     expect(moved.status === 200, `the project move ${moved.status}`)
     await page.goto(`${BASE}/admin/automation/${reference}`, { waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: 'Approve and carry out' }).click()
-    await page.getByRole('alert').filter({ hasText: 'The record changed after the proposal. Ask the assistant for a new proposal.' }).waitFor({ timeout: 15000 })
+    // The words stay in "Why it did not run". The alert beside the button is gone as soon as the page has re-read the action, so waiting for it was a race.
+    await page.getByRole('region', { name: 'Why it did not run' }).filter({ hasText: 'The record changed after the proposal. Ask the assistant for a new proposal.' }).waitFor({ timeout: 15000 })
     await page.getByText('Failed', { exact: true }).first().waitFor({ timeout: 10000 })
     expect(count("SELECT COUNT(*) AS n FROM client_projects WHERE reference = ? AND status = 'planning'", seeded.thirdRef) === 1, 'the project was changed by the action')
     expect((await page.getByRole('button', { name: 'Approve and carry out' }).count()) === 0, 'an approval is offered after the failure')
