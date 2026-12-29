@@ -155,11 +155,19 @@ export function restoreTarget(saved: number | undefined, pageHeight: number, vie
   return { y: Math.min(saved, max), reachable: saved <= max + 1 }
 }
 
+/** A short, one-way fingerprint (FNV-1a, 32 bits): enough to tell a tab's pages apart, far too little to give an address back. */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  return (hash >>> 0).toString(36)
+}
+
 /**
  * The key a history entry's position is kept under. Every page opened by its address gets the router's same first key, so that one is told apart by its page:
- * otherwise the position left on one page would be given to the next page opened in the same tab.
+ * otherwise the position left on one page would be given to the next page opened in the same tab. The page is named by a fingerprint, never by its address:
+ * the keys are written to sessionStorage, and a customer's private page (a quotation, a booking, a preview link) has its secret in the address.
  */
-export const entryKeyOf = (key: string, pathname: string): string => (key === 'default' ? `default ${pageKeyOf(pathname)}` : key)
+export const entryKeyOf = (key: string, pathname: string): string => (key === 'default' ? `default ${fingerprint(pageKeyOf(pathname))}` : key)
 
 /** How the document itself was reached: typed or followed from elsewhere (`navigate`), reloaded, or returned to. Unknown counts as `navigate`. */
 export function documentArrival(timing: Pick<Performance, 'getEntriesByType'> | undefined = typeof performance === 'undefined' ? undefined : performance): string {

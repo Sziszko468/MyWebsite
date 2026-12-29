@@ -343,7 +343,25 @@ describe('what stays as it was', () => {
     expect(scrollAction({ samePage: false, hash: '', navigation: 'POP', fresh: false })).toBe('restore')
     expect(scrollAction({ samePage: false, hash: '#faq', navigation: 'POP' })).toBe('hash')
     expect(scrollAction({ samePage: true, hash: '', navigation: 'PUSH' })).toBe('keep')
-    expect(entryKeyOf('default', '/en/about/')).toBe('default /en/about')
+    expect(entryKeyOf('default', '/en/about/')).toBe(entryKeyOf('default', '/en/about'))
+  })
+
+  it('tells pages opened by their address apart', () => {
+    expect(entryKeyOf('default', '/en/about/')).not.toBe(entryKeyOf('default', '/en/work/'))
+    expect(entryKeyOf('default', '/en/about/')).not.toBe(entryKeyOf('default', '/hu/about/'))
+    expect(entryKeyOf('k3y9', '/en/about/')).toBe('k3y9')
+  })
+
+  // TASK 48: a quotation, a request's status, a booking and a preview link keep their secret in the address, and these keys are written to sessionStorage.
+  it.each(['quote', 'request', 'consultation/booking', 'work/preview/link'])('writes nothing of the secret in a %s address down', (page) => {
+    const secret = 'Zm9vYmFyYmF6cXV4LXNlY3JldC0wMTIzNDU2Nzg5'
+    const store = fakeStore()
+    const v = visit(entryKeyOf('default', `/en/${page}/${secret}`), store)
+    v.browser.scroll(300)
+    v.go('next')
+    expect(store.getItem('cc:scroll-positions')).not.toBeNull()
+    expect(store.getItem('cc:scroll-positions')).not.toContain(secret)
+    expect(store.getItem('cc:scroll-positions')).not.toContain(secret.slice(0, 8))
   })
 })
 
