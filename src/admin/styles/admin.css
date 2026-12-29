@@ -36,6 +36,12 @@ body {
   overflow-x: hidden;
 }
 
+/* The browser's own file control is about 21 px high: give it the 24 px a target needs (WCAG 2.5.8), and keep it inside a narrow card. */
+input[type='file'] {
+  min-height: 1.5rem;
+  max-width: 100%;
+}
+
 /* Reduced motion: nothing in the administration is allowed to take time. */
 @media (prefers-reduced-motion: reduce) {
   *,
