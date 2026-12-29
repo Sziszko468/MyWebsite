@@ -118,12 +118,21 @@ async function signIn(browser) {
   return { context, page }
 }
 
-/** The first free day and its first free time, on the page. */
+/**
+ * The first free day that has a free time number `index`, and that time. Each booking of a run asks for a later one so that they do not collide;
+ * how many the first free day still has depends on the hour the journey is run at (tomorrow is cut short by the notice period), so a later day is taken then.
+ */
 async function chooseDayAndTime(page, index = 0) {
-  const day = page.locator('button[data-state="available"]').first()
-  await day.waitFor({ timeout: 15000 })
-  await day.click()
+  const days = page.locator('button[data-state="available"]')
+  await days.first().waitFor({ timeout: 15000 })
+  const labels = await days.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')))
   const times = page.locator('fieldset input[type=radio]')
+  for (const label of labels) {
+    await page.locator(`button[aria-label="${label}"]`).click()
+    await times.first().waitFor({ timeout: 10000 })
+    await page.waitForTimeout(300)
+    if ((await times.count()) > index) break
+  }
   await times.nth(index).waitFor({ timeout: 10000 })
   await times.nth(index).check()
   return await page.locator('label[class*="slotLabel"]').nth(index).innerText()
