@@ -475,7 +475,7 @@ describe('evaluations of two application contexts that share a database file', (
     const { a, b } = await shared()
     const token = acquireEvaluationLock(a.app.context)!
     const refused = runMaintenance(b.app.context)
-    expect(refused.automationCenter).toEqual({ evaluation: null, purgedRuns: 0, failed: true })
+    expect(refused.automationCenter).toEqual({ evaluation: null, purgedRuns: 0, failed: true, reason: 'already_evaluating' })
     // The rest of the maintenance was done, and the holder's lock was not touched.
     expect(refused.expiredSessions).toEqual(expect.any(Number))
     expect(holdsEvaluationLock(a.app.context, token)).toBe(true)
@@ -513,7 +513,7 @@ function toolEnvironment(overrides: Record<string, string>): NodeJS.ProcessEnv {
 }
 
 /** `node server/src/cli.ts maintenance` on the database file, as the operator runs it while the server is up. It uses the real clock. */
-function maintenanceInAnotherProcess(databasePath: string): { automationCenter: { evaluation: Record<string, any> | null; purgedRuns: number; failed: boolean }; expiredSessions: number } {
+function maintenanceInAnotherProcess(databasePath: string): { automationCenter: { evaluation: Record<string, any> | null; purgedRuns: number; failed: boolean; reason: string | null }; expiredSessions: number } {
   const child = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, 'maintenance'], {
     cwd: ROOT,
     env: toolEnvironment({ DATABASE_PATH: databasePath, APP_SECRET: 'a-secret-for-this-test-only-0123456789' }),
@@ -535,7 +535,7 @@ describe('a real second process (the command line tool) on the same database fil
       if (call === 0) during = maintenanceInAnotherProcess(databasePath)
     })
     // The other process wanted to evaluate while this one was: it was told so, did not touch the automation, and the rest of its maintenance went on.
-    expect(during!.automationCenter).toEqual({ evaluation: null, purgedRuns: 0, failed: true })
+    expect(during!.automationCenter).toEqual({ evaluation: null, purgedRuns: 0, failed: true, reason: 'already_evaluating' })
     expect(result).toMatchObject({ ran: 1, failed: 0, lockLost: false })
     expect(scheduleRuns(a).map((run) => [run.slot, run.attempt, run.status])).toEqual([[slot, 1, 'completed']])
     // After this evaluation the other process can evaluate: the slot was dealt with, so there is nothing for it to run.

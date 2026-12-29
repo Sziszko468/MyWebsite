@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createApp } from './app.ts'
 import { ConfigError, loadConfig, redactedConfig } from './config.ts'
 import { Database } from './db/database.ts'
@@ -14,6 +14,7 @@ import { createUser, findUserByEmail, listUsers, normalizeEmail, setPassword, se
 import { destroyUserSessions } from './modules/auth/sessions.ts'
 import type { Role } from './modules/auth/permissions.ts'
 import { eraseByEmail, runMaintenance } from './modules/system/maintenance.ts'
+import { backupDatabase } from './modules/backups/local.ts'
 
 /**
  * Operator tasks, run from a terminal on the server: `node server/src/cli.ts <command>` (the npm scripts wrap
@@ -26,7 +27,7 @@ import { eraseByEmail, runMaintenance } from './modules/system/maintenance.ts'
  *   admin password <email>               set a new password (and sign the account out everywhere)
  *   admin disable|enable <email>
  *   admin list
- *   backup <file>                        write a consistent copy of the database to a new file (safe while the server runs)
+ *   backup <file>                        write a consistent, checked copy of the database to a new file (safe while the server runs); applies no migration
  *   maintenance                          remove expired sessions and, if RETENTION_DAYS is set, old finished requests
  *   erase <email>                        delete everything held about an e-mail address
  *   ai check --live                      one REAL request to the model (spends a few tokens): proves the key, the model and the address; without --live nothing is sent
@@ -116,6 +117,24 @@ async function run(): Promise<void> {
     return
   }
 
+  if (command === 'backup') {
+    // A backup is of the database as it is. It must not apply a migration first (every other command does, so that the schema is current): "back up, then upgrade" would otherwise
+    // back up the upgraded database. Nor may it create an empty database when DATABASE_PATH is wrong and call that a backup.
+    const [file] = args
+    if (!file) throw new Error('Give the file to write the backup to.')
+    if (config.databasePath === ':memory:' || !existsSync(config.databasePath)) throw new Error(`There is no database at ${config.databasePath}: check DATABASE_PATH.`)
+    const source = new Database(config.databasePath)
+    try {
+      const result = backupDatabase(source, resolve(file))
+      // The first line is what it always was (something may read it); what was checked comes on a line of its own.
+      process.stdout.write(`Backup written to ${result.target} (${result.bytes} bytes).\n`)
+      process.stdout.write(`The copy was opened and checked; no migration was applied (schema version ${result.schemaVersion}, ${result.migrations} migrations).\n`)
+    } finally {
+      source.close()
+    }
+    return
+  }
+
   const db = new Database(config.databasePath)
   const log = createLogger({ level: config.logLevel === 'info' ? 'warn' : config.logLevel })
   try {
@@ -172,18 +191,6 @@ async function run(): Promise<void> {
           return
         }
         throw new Error('Use: admin create|password|disable|enable <email>, or admin list.')
-      }
-      case 'backup': {
-        const [file] = args
-        if (!file) throw new Error('Give the file to write the backup to.')
-        const target = resolve(file)
-        if (existsSync(target)) throw new Error(`${target} already exists; choose a new file name.`)
-        mkdirSync(dirname(target), { recursive: true })
-        // A consistent copy of the live database in one file (WAL included), made while the server runs.
-        db.run('VACUUM INTO ?', [target])
-        process.stdout.write(`Backup written to ${target} (${statSync(target).size} bytes).
-`)
-        return
       }
       case 'maintenance': {
         process.stdout.write(`${JSON.stringify(runMaintenance(app.context), null, 2)}\n`)

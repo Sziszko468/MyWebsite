@@ -27,6 +27,7 @@ roles or settings, publishes content or calls an external service. No model is c
 - [SECURITY.md](SECURITY.md): validation, redaction, audit, what cannot happen and why.
 - [TEST_RESULTS.md](TEST_RESULTS.md): what was run and what it showed, and what was not verified.
 - [LAUNCH_CHECKLIST.md](LAUNCH_CHECKLIST.md): what the owner decides or does before relying on it.
+- [RELEASE_READINESS.md](RELEASE_READINESS.md): whether it can be deployed and recovered: findings, compatibility matrix, backup and restore, deployment and recovery sequences.
 
 ## Where the code is
 

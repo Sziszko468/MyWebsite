@@ -189,6 +189,27 @@ What these checks do **not** show is under "Remaining limitations" in `SECURITY.
 continuously; a narrow cross-process window between reading an automation and inserting its run; unauthorized attempts are not written to the audit log; `audit_log` has no database
 trigger).
 
+## TASK 46: release readiness and operational safety audit
+
+The audit, findings, compatibility matrix and procedures are in `RELEASE_READINESS.md`. Four defects were fixed (the CLI backup applied migrations first; a partial backup file could be
+left at the target name and nothing checked the copy; two simultaneous starts reported a misleading migration error; the maintenance mixed up a refused and a failed evaluation and tied
+the purge to it). The two lock assertions in `automationLock.test.ts` now include the new `reason` field.
+
+| Check | Result |
+| --- | --- |
+| `npx vitest run server/test/releaseReadiness.test.ts` (new, 26 tests: the migration chain on fresh, upgraded, failing, raced, newer and other-lineage databases; two real `main.ts` start-ups; backup and restore into a new application while a server has the file open, WAL and uncommitted data, partial files, the real command line tool; a real process killed with `SIGKILL`; waiting slots through a restart; the maintenance's outcomes; no scheduler in the module) | **26 / 26**. The first runs of the new file had two failing tests: one was the test's own mistake (a sign-in that had expired under the moved clock), the other showed a real gap (a failed copy left its `-wal` and `-shm` behind), fixed in `local.ts` |
+| Mutation check (scratch script: 19 deliberate faults in `migrate.ts`, `local.ts`, `cli.ts`, `maintenance.ts`, `engine.ts` and `lock.ts`, plus the three changed files as they were before; each run of `releaseReadiness`, `automationLock` and `database` tests; sources restored and compared byte for byte) | **20 / 20 caught.** Two earlier attempts stopped at the final restore on a Windows file lock and gave no result; the script now retries the write. After the later change of the command's output the two command line faults were run again: 2 / 2 caught |
+| `npx vitest run` (whole suite) | First run: **4315 / 4317**, two failures. `server/test/process.test.ts` caught a real regression of this task (the command's first output line had changed); the line is as before again and the new information is on a second line. `server/test/email.test.ts` is the outbox timing instability seen earlier (the e-mail module is untouched; it passed run alone). Second run: **195 files, 4317 / 4317** (4291 before: the 26 new tests) |
+| `npx tsc -b`, `npx oxlint` | exit 0, exit 0 |
+| `npm run i18n` | OK: 0 errors, 0 warnings; Hunspell HU, EN, NL: 0 words not found. No screen text changed |
+| Spelling of the Automation Center's own dictionary (scratch script) | 28 findings, the same as before (Dutch compounds and Hungarian forms the dictionaries do not know) |
+| `npm run build` (API build for the scratch server, then the plain build), `npm run check:seo` | exit 0, 130 pages prerendered; OK: 131 files, 100 indexable, 31 noindex |
+| `tools/e2e/automation-center-journey.cjs` (scratch backend) | 24 / 24; no error in the server log |
+| `tools/audit/audit-automation-center.cjs` (480 views with axe) | 0 findings |
+
+The journey and the audit ran before the last change of the command's output line, which neither of them calls. What TASK 46 did not verify is listed in `RELEASE_READINESS.md`, "What was
+not done": no production or real database, no Render behaviour, no power cut or operating-system crash, no real Google Drive call, no second browser engine.
+
 ## Defects found and fixed during verification
 
 | Found by | Defect | Fix |

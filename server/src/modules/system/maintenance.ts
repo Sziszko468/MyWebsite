@@ -8,6 +8,7 @@ import { purge as purgeAssistant } from '../ai/store.ts'
 import { purgeAnalytics, type AnalyticsPurge } from '../analytics/collect.ts'
 import { expireDue as expireAutomation, recoverStuck as recoverAutomation } from '../ai/automation/lifecycle.ts'
 import { evaluateDue, purgeRuns, type Evaluation } from '../automation/engine.ts'
+import { HttpError } from '../../http/errors.ts'
 import { deleteAdminConversationsAbout, purgeAdminConversations } from '../ai/adminassistant/store.ts'
 import { purgeBookingTokens } from '../bookings/repository.ts'
 import { purgeAuth } from '../customers/auth.ts'
@@ -46,23 +47,41 @@ export interface MaintenanceResult {
   automation: { expired: number; interrupted: number }
   /** Visit analytics (PROMPT 39): what was older than `ANALYTICS_RETENTION_DAYS`. */
   analytics: AnalyticsPurge
-  /** The Automation Center (PROMPT 41): the scheduled automations that were due and ran, and the runs past the retention that were removed. `failed`: the evaluation itself could not run. */
-  automationCenter: { evaluation: Evaluation | null; purgedRuns: number; failed: boolean }
+  /**
+   * The Automation Center (PROMPT 41): the scheduled automations that were due and ran, and the runs past the retention that were removed. `failed`: the evaluation itself could not run; `reason`
+   * says why (TASK 46): `already_evaluating` when another evaluation (the server's own, an administrator's, the command line tool's) held the lock (nothing is wrong, the next one will do it) and
+   * `error` when something failed. The two are not mixed up and neither stops the other part: the removal of old runs is made whether or not the evaluation could be.
+   */
+  automationCenter: { evaluation: Evaluation | null; purgedRuns: number; failed: boolean; reason: 'already_evaluating' | 'error' | null }
 }
 
 export function runMaintenance(app: AppContext): MaintenanceResult {
   const { db, clock, config } = app
-  const result: MaintenanceResult = { expiredSessions: purgeExpiredSessions(app), inquiries: 0, quoteRequests: 0, bookings: 0, deliveries: 0, expiredLinks: purgeTokens(app) + purgeBookingTokens(app), clientSessions: purgeClientSessions(app), clientLinks: purgeAuth(app), workReminders: runWorkReminders(app), retentionDays: config.retentionDays, assistant: { conversations: 0, sessions: 0, approvals: 0, abandonedRequests: 0, adminConversations: 0 }, automation: { expired: 0, interrupted: 0 }, analytics: purgeAnalytics(app), automationCenter: { evaluation: null, purgedRuns: 0, failed: false } }
+  const result: MaintenanceResult = { expiredSessions: purgeExpiredSessions(app), inquiries: 0, quoteRequests: 0, bookings: 0, deliveries: 0, expiredLinks: purgeTokens(app) + purgeBookingTokens(app), clientSessions: purgeClientSessions(app), clientLinks: purgeAuth(app), workReminders: runWorkReminders(app), retentionDays: config.retentionDays, assistant: { conversations: 0, sessions: 0, approvals: 0, abandonedRequests: 0, adminConversations: 0 }, automation: { expired: 0, interrupted: 0 }, analytics: purgeAnalytics(app), automationCenter: { evaluation: null, purgedRuns: 0, failed: false, reason: null } }
   const retentionDays = loadSettings(app).retentionDays
   // The administrators' own conversations with the AI admin assistant follow the same retention as the visitors' (PROMPT 31).
   result.assistant = { ...purgeAssistant(db, clock, retentionDays), abandonedRequests: sweepAbandoned(app), adminConversations: purgeAdminConversations(db, clock, retentionDays) }
   result.automation = { expired: expireAutomation(app), interrupted: recoverAutomation(app) }
   // PROMPT 41: the daily maintenance is one of the two things that look at scheduled automations (the other is an administrator's "Check what is due now").
+  // The evaluation and the removal of old runs are separate: a refused or failed evaluation does not keep the history from being trimmed, and a failed removal does not throw away what the evaluation did.
   try {
-    result.automationCenter = { evaluation: evaluateDue(app, null), purgedRuns: purgeRuns(app), failed: false }
+    result.automationCenter.evaluation = evaluateDue(app, null)
   } catch (error) {
-    app.log.warn('the automation center could not be evaluated', { error: error instanceof Error ? error.name : 'unknown' })
-    result.automationCenter = { evaluation: null, purgedRuns: 0, failed: true }
+    result.automationCenter.failed = true
+    if (error instanceof HttpError && error.details?.reason === 'already_evaluating') {
+      result.automationCenter.reason = 'already_evaluating'
+      app.log.warn('the automation center was not evaluated: another evaluation holds the lock', { reason: 'already_evaluating' })
+    } else {
+      result.automationCenter.reason = 'error'
+      app.log.warn('the automation center could not be evaluated', { error: error instanceof Error ? error.name : 'unknown' })
+    }
+  }
+  try {
+    result.automationCenter.purgedRuns = purgeRuns(app)
+  } catch (error) {
+    result.automationCenter.failed = true
+    result.automationCenter.reason ??= 'error'
+    app.log.warn('the old runs of the automation center could not be removed', { error: error instanceof Error ? error.name : 'unknown' })
   }
   if (config.retentionDays !== null) {
     const cutoff = iso(addMs(clock.now(), -config.retentionDays * DAY))
