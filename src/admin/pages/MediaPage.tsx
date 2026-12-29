@@ -69,7 +69,7 @@ export function MediaPage() {
           {storage.data && (
             <>
               <p className={`${styles.small} ${styles.muted}`}>
-                {c.storage.folder}: <code className={styles.mono}>{storage.data.directory}</code> · {c.storage.files}: {storage.data.files}
+                {c.storage.folder}: <code className={`${styles.mono} ${styles.breakAnywhere}`}>{storage.data.directory}</code> · {c.storage.files}: {storage.data.files}
               </p>
               <p className={warning ? styles.notice : styles.hint} role="status" data-testid="media-storage-state">
                 {warning === 'application_filesystem' ? c.storage.application : warning === 'not_writable' ? c.storage.notWritable : c.storage.ok}

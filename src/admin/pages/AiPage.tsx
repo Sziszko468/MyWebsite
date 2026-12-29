@@ -252,7 +252,8 @@ function ModelPanel({ summary, onChanged }: { summary: AiSummary; onChanged: (su
       </div>
 
       <DetailPanel title={m.usageTitle}>
-        <section aria-label={m.usageTitle} className={ai.stats}>
+        {/* A plain block: the panel around it is already the region with this name. */}
+        <div className={ai.stats}>
           <DashboardStatCard
             compact
             label={m.requests}
@@ -264,7 +265,7 @@ function ModelPanel({ summary, onChanged }: { summary: AiSummary; onChanged: (su
           <DashboardStatCard compact label={m.cost} value={dollars(totals.estimatedCostUsd, language)} note={m.costNote} tone="info" />
           <DashboardStatCard compact label={`${m.today} · ${m.cost}`} value={fill(m.budgetValue, { used: dollars(b.day.spentUsd, language), budget: dollars(b.day.budgetUsd, language) })} note={m.states[b.day.state]} tone={b.day.state === 'ok' ? undefined : 'warning'} />
           <DashboardStatCard compact label={`${m.month} · ${m.cost}`} value={fill(m.budgetValue, { used: dollars(b.month.spentUsd, language), budget: dollars(b.month.budgetUsd, language) })} note={m.states[b.month.state]} tone={b.month.state === 'ok' ? undefined : 'warning'} />
-        </section>
+        </div>
         <p className={ai.note}>{fill(m.alertAt, { percent: b.alertPercent })}</p>
       </DetailPanel>
 
@@ -660,9 +661,10 @@ function SettingsForm({ summary, onSaved }: { summary: AiSummary; onSaved: (summ
       </fieldset>
 
       <section className={styles.fieldset} aria-labelledby={`${pricesId}-title`}>
-        <h3 id={`${pricesId}-title`} className={styles.legend}>
+        {/* Level 2, directly under the page's h1: the groups around it are fieldsets, whose legends are not headings. */}
+        <h2 id={`${pricesId}-title`} className={styles.legend}>
           {a.pricesTitle}
-        </h3>
+        </h2>
         <p className={ai.note}>
           {fill(a.pricesFixed, {
             input: dollars(summary.pricing.inputPerMTok, language),
