@@ -247,8 +247,9 @@ On `integration/release-1`, Windows 11 (NTFS), Node 22. Two defects, both reprod
 | `npm run i18n` | OK: 0 errors, 0 warnings; Hunspell HU, EN, NL: 0 words not found |
 | `npm run build` (with and without `VITE_SITE_URL`), `npm run check:seo` | exit 0; OK: 131 files, 100 indexable, 31 noindex |
 | Restore drill with real processes and a server booted on the restored copy | passed (output in [RESTORE_DRILL.md](../operations/RESTORE_DRILL.md)) |
+| GitHub CI, `check` job on `ubuntu-latest`, commit `82ef03f`: typecheck, lint, `npm test` (the whole suite, with the new tests), language checks, build and checks of the built pages | passed |
 
-Not run: browser journeys and accessibility audits (no screen changed). Not verified: Linux, ext4, Render's disk, the real Google Drive, a really full disk, a second filesystem, a filesystem without hard links (those three are injected errors), power loss. The Cloudflare `Workers Builds` check still fails; its log is only in the Cloudflare dashboard and was not read.
+Not run: browser journeys and accessibility audits (no screen changed). Not verified: Render's disk or any other production filesystem, the restore drill on Linux (CI runs the tests there, not the drill), the real Google Drive, a really full disk, a second filesystem, a filesystem without hard links (those three are injected errors), power loss. The Cloudflare `Workers Builds` check still fails; its log is only in the Cloudflare dashboard and was not read.
 
 ## Defects found and fixed during verification
 

@@ -13,7 +13,7 @@ commands and counts; this file has the reasoning, the matrix and the procedures.
 >
 > **Since TASK 48.1** the folder backup and restore of `local.ts` prepare and check everything in a staging folder, publish the manifest (backup) or the database (restore) last, and
 > take back what a failed attempt made. A restore now refuses a pictures folder that exists, even an empty one. What is and is not guaranteed:
-> [RESTORE_DRILL.md](../operations/RESTORE_DRILL.md). It changes nothing in the verdict below: nothing was verified in production, on Linux or on Render's disk.
+> [RESTORE_DRILL.md](../operations/RESTORE_DRILL.md). It changes nothing in the verdict below: nothing was verified in production or on Render's disk (the test suite has passed on Linux in CI).
 
 ## Verdict
 
