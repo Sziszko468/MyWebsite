@@ -28,7 +28,8 @@ integration, **not** for deployment).
 
 - [ ] Backup with the code that is running; check the copy; take it and `media/` off the disk.
 - [ ] Restore drill on your computer with that copy, on the integrated build and on the deployed code.
-- [ ] Hard-link probe on the real disk.
+- [ ] Hard-link probe (plan, section 7, D-4) on the folder backups will be written to: it must print `VERIFIED` and exit 0. If not, the new `backup` command fails there on purpose; no
+      copy or rename in its place, and no deploy without a verified way to back up the released database.
 - [ ] A `restore-ready.sqlite` copy beside the live database, the deployed commit id written down.
 - [ ] Repeat the backup, its check and the copy immediately before the deploy.
 

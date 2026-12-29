@@ -1,7 +1,7 @@
 # Automation Center: integration and deployment plan (TASK 47)
 
 **A plan, not an action.** Nothing described here has been done: no branch was created, nothing was merged, rebased, cherry-picked, pushed or deployed, no application code or
-migration was changed, no hosting setting was touched and no production system was connected to. Written 2026-12-29 against `feature/automation-center` `e3756bf`.
+migration was changed, no hosting setting was touched and no production system was connected to. Written 2026-12-29 against `feature/automation-center` `e3756bf`; the hard-link check (D-4) was corrected the same day (TASK 47.1).
 
 Evidence tags: **[E]** executed for this plan (read-only git commands, or throwaway databases and files outside the repository) · **[R]** read in the repository ·
 **[P]** from an earlier report or a public source, not re-checked against the live system · **[A]** an assumption or a prediction.
@@ -16,7 +16,7 @@ Evidence tags: **[E]** executed for this plan (read-only git commands, or throwa
 | B-2 | No verified backup of production exists here, and no restore has been rehearsed on real data | section 7, D-1 to D-3 |
 | B-3 | The integrated code does not exist yet, so nothing has tested it. CI has **never** been green (one run in the repository's life, failed) and this code has only run on Windows | section 6, S-4 and S-6 |
 | B-4 | What Render follows and runs (branch, auto-deploy, start command, disk path) is not verified | step S-0 |
-| B-5 | Whether Render's disk makes hard links (the backup command needs them) is not known | section 7, D-4 |
+| B-5 | Whether Render's disk makes hard links (the new backup command needs them) is not known | section 7, D-4: the probe says `VERIFIED`, or a separately verified way to back up the released database exists |
 
 The five things most likely to be got wrong:
 
@@ -269,13 +269,13 @@ Commands below are for Render's shell (Linux); `/var/data` is the disk path the 
 | **D-1 Backup with the code now running** | `npm run server:backup -- /var/data/backups/pre-release.sqlite` (the deployed command makes a consistent `VACUUM INTO` copy; it does not verify it; it would first apply pending migrations, of which the running code has none). Then copy `media/`, and take both **off** the disk (SCP, or `wormhole send`) | the command fails, or the copy cannot be taken off the host |
 | **D-2 Verify the copy** | the command under this table | integrity is not `ok`, any foreign-key problem, or the versions are not exactly production's (expected `1,…,8,30`) |
 | **D-3 Restore drill, on your computer** | copy the downloaded file to a scratch path; start the integrated build on it (`DATABASE_PATH`, another `PORT`); watch it apply the migrations; `/api/ready` current; compare record counts in the admin. Then start the **deployed** code on another copy of the same file: it must start. Delete the copies: they hold customer data | a migration fails, data is missing, or the drill needs a step not written here |
-| **D-4 Hard links on the real disk** | `cd /var/data && echo probe > .lt && ln .lt .lt2 && ! ln .lt .lt2; echo $?; rm -f .lt .lt2`: the second `ln` must say `File exists`, the printed status must be 0 | a link cannot be made: do not rely on the new `backup <file>` there; write backups elsewhere or keep the old procedure |
+| **D-4 Hard links on the real disk** | run the probe below this table on the folder the backups will be written to | it does not print `VERIFIED`, or exits with anything but 0: see "If the probe does not say VERIFIED" |
 | **D-5 A way back that needs no shell** | on the disk, **in the same folder as the live database**: `cp /var/data/backups/pre-release.sqlite /var/data/restore-ready.sqlite`. Note the deployed commit id | there is not room on the disk for the database three times over (backup, copy, snapshot) |
 | **D-6 Deploy** | **repeat D-1, D-2 and D-5 immediately before** (a rollback loses everything after the copy used); quiet hour; announce a short outage; one instance; `MIGRATE_ON_START` not `false`; fast-forward the deployment branch; read the start-up log: snapshot written, `migrations applied`, listening | any `could not start` or migration error: go to section 10, do not retry blindly |
 | **D-7 Health** | `/api/health`, `/api/ready` (database ok, migrations current), the admin system page (current 40, or 30 without the hardening line; pending 0) | anything else |
 | **D-8 Smoke test** | sign in; an old request, quotation and project are there; Gmail status; send one test enquiry and see its e-mail arrive | missing data, or e-mail does not leave |
 | **D-9 Automation Center** | an editor cannot open it; create one read-only automation, preview, run now, read the run; "Check what is due now"; next day "Last checked" moved by itself | a run fails or stays "running" |
-| **D-10 Backup with the new code** | `npm run server:backup -- /var/data/backups/after-release.sqlite`, then D-2's check (versions now up to 40); download it | it fails: the release stands, but there is no new-code backup until fixed |
+| **D-10 Backup with the new code** | `npm run server:backup -- /var/data/backups/after-release.sqlite`, then D-2's check (versions now up to 40); download it | it fails: the release stands, but there is no new-code backup until fixed; do not substitute a copy or a rename (D-4) |
 | **D-11 Keep** | keep the pre-release backup (off the host) and the deployed commit id at least until a daily maintenance and a daily backup have succeeded; delete `restore-ready.sqlite` then | |
 
 The check of a copy (read-only; works in bash and PowerShell):
@@ -283,6 +283,88 @@ The check of a copy (read-only; works in bash and PowerShell):
 ```
 node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(process.argv[1],{readOnly:true});console.log(db.prepare('PRAGMA integrity_check').get(),db.prepare('PRAGMA foreign_key_check').all().length,db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(r=>r.version).join(','))" /var/data/backups/pre-release.sqlite
 ```
+
+### D-4: the hard-link probe
+
+The backup command publishes with `link` and relies on a taken name being refused with `EEXIST`. The probe shows exactly that, on the folder it is given (put the backup folder in
+place of `/var/data/backups`; it must exist, D-1 makes it). It works inside a new folder of its own, which it removes, and opens no existing file. Paste the whole block into the shell:
+
+```bash
+node - /var/data/backups <<'PROBE'
+const fs = require('node:fs')
+const path = require('node:path')
+
+const folder = process.argv.at(-1)
+const expect = (ok, problem) => {
+  if (!ok) throw new Error(problem)
+}
+let work = null
+let proven = null
+
+try {
+  expect(path.isAbsolute(folder), 'give the absolute path of the folder the backups will be written to')
+  expect(fs.statSync(folder).isDirectory(), `${folder} is not a folder`)
+  // A folder of its own, with a new name: nothing that is already there is opened, written or removed.
+  work = fs.mkdtempSync(path.join(folder, '.hardlink-probe-'))
+  const source = path.join(work, 'source')
+  const link = path.join(work, 'link')
+  const body = `hard link probe ${process.pid} ${Date.now()}`
+  fs.writeFileSync(source, body, { flag: 'wx' })
+
+  fs.linkSync(source, link)
+  const one = fs.statSync(source, { bigint: true })
+  const two = fs.statSync(link, { bigint: true })
+  expect(one.ino !== 0n, 'the filesystem reports no inode number, so the two names cannot be compared')
+  expect(one.dev === two.dev && one.ino === two.ino, 'the link is not the same file as the source')
+  expect(one.nlink === 2n && two.nlink === 2n, `the link count is ${one.nlink} and ${two.nlink}, not 2`)
+
+  // The guarantee the backup rests on: a name that is taken is refused, with this error and no other.
+  let refusal = null
+  try {
+    fs.linkSync(source, link)
+  } catch (error) {
+    refusal = error
+  }
+  expect(refusal !== null, 'a second link onto a taken name succeeded')
+  expect(refusal.code === 'EEXIST', `the second link failed with ${refusal.code}, not EEXIST`)
+
+  const after = fs.statSync(source, { bigint: true })
+  expect(after.dev === one.dev && after.ino === one.ino && after.nlink === 2n, 'the source changed')
+  expect(fs.readFileSync(source, 'utf8') === body && fs.readFileSync(link, 'utf8') === body, 'the content changed')
+  proven = `VERIFIED: hard links work in ${folder} (device ${one.dev})`
+} catch (error) {
+  process.exitCode = 1
+  console.error(`NOT VERIFIED: ${error.message}`)
+} finally {
+  if (work !== null) {
+    // Only the three things made above, by name; the folder is removed only if it is then empty.
+    for (const step of [() => fs.rmSync(path.join(work, 'link'), { force: true }), () => fs.rmSync(path.join(work, 'source'), { force: true }), () => fs.rmdirSync(work)]) {
+      try {
+        step()
+      } catch (error) {
+        process.exitCode = 1
+        console.error(`CLEAN-UP FAILED (${error.code}): look at ${work}`)
+      }
+    }
+  }
+}
+if (proven !== null && !process.exitCode) console.log(proven)
+PROBE
+echo "exit status $?"
+```
+
+It passes only with the line `VERIFIED: hard links work in …` **and** `exit status 0`. Run `df /var/data/backups` as well and check that the folder is on the persistent disk, not on
+the instance's own filesystem. A probe that was killed can leave a folder `.hardlink-probe-…` holding only its own two files; it can be deleted.
+
+### If the probe does not say VERIFIED
+
+- The new `backup <file>` **fails closed** in that folder: nothing is written at the target name and its temporary copy is removed. That is intended. **Do not replace it with a
+  `rename`, `mv` or `cp` onto the target name:** none of these has been verified here to leave an existing file alone.
+- Backups must be made on a filesystem where the probe says VERIFIED, and then downloaded. (A folder outside the persistent disk, for example under `/tmp`, does not survive a restart
+  or a deploy: run the probe there too, download the copy at once and delete it.)
+- Otherwise they need a **separately verified backup procedure**: one that has been run on this host, refuses an existing target, and whose output passes the check of a copy above.
+  None is verified for the released code: D-1's command is there only until the deploy, and the Google Drive backup has not been run against Google in any check.
+- **D-6 stays blocked** until one of these two exists. D-1 is not affected: the code now running uses no hard link.
 
 ## 8. Test matrix
 
@@ -353,6 +435,10 @@ If the service starts but a feature misbehaves, prefer switching it off (the fla
 Done [E]: `git fetch`; read-only git on the refs; `git merge-tree` dry runs; the rehearsals of 3.2 and the command-line drill on databases created outside the repository with synthetic
 data (the deployment line's code unpacked into a scratch folder); a count of admin routes from the running code in memory; public GitHub data about checks and CI runs; one public Render
 documentation page.
+
+**TASK 47.1.** The first version of D-4 was wrong: its `! ln …` accepted any failure as proof of support, it used fixed file names that could overwrite and then delete existing files, and
+its exit status was that of the final `rm`. The probe that replaces it was run on Windows NTFS with Node 22.23, for real and with forced failures. **It has not been run on Linux or on
+Render**: no Linux environment was running.
 
 Not done: no integration, merge, rebase, cherry-pick, push, deploy, branch or pull request; no change to application code, migrations or configuration; no production request, database,
 log or dashboard; no e-mail, Gmail, Google or Anthropic call; the integrated tree was not built or tested.
