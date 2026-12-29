@@ -1,23 +1,44 @@
 # Launch checklist
 
 Nothing here is done by the code; these are the owner's decisions and steps. The feature is on branch `feature/automation-center` and is **not merged or deployed**.
+The reasons, the exact conflict resolutions, the commands and the recovery steps are in [INTEGRATION_PLAN.md](INTEGRATION_PLAN.md) (TASK 47; verdict: **ready with conditions** for
+integration, **not** for deployment).
 
-## Before merging
+## Decide before integrating
 
-- [ ] Review the branch and decide on the merge order with the other unmerged branches (several feature branches since PROMPT 26 are not merged; migration numbers must be
-      checked against whatever is merged first: this branch adds `0021_automation_center.sql`, `0022_automation_pending_slots.sql` and `0023_automation_evaluation_lock.sql`).
-- [ ] Take a database backup before the first deploy that runs migrations 0021, 0022 and 0023. The migrations are forward only: an older build refuses to start on a database that has them, and going
-      back means restoring that backup, which **loses everything written after it** (new requests, quotes, bookings, runs), not only the Automation Center's rows. Restore it once on a scratch path before relying on it.
-- [ ] Read production's highest migration before merging or deploying: this branch refuses to start on a database that has a migration it does not contain (the deployment branch has `0030_gmail_messages.sql`). See [RELEASE_READINESS.md](RELEASE_READINESS.md), "Compatibility and rollback" and "Safe deployment sequence".
-- [ ] The evaluation lock coordinates processes on **one machine** that share the database file (the server and `cli.ts maintenance`). If the platform ever runs several instances on different hosts, this is not enough (see TRIGGER_AND_EXECUTION_MODEL.md, "The evaluation lock"). After a crash with the lock held, evaluations are refused for up to ten minutes.
-- [ ] Run the full checks on the merged result (`npm test`, `npx tsc -b`, `npx oxlint`, `npm run i18n`, `npm run build`, `npm run check:seo`), and the browser journey and audit
-      on a scratch server (see TEST_RESULTS.md for the commands).
+- [ ] Release everything on the branch (migrations 9 to 23: the Automation Center cannot be released alone), or stage it.
+- [ ] Include the operational hardening line (migration 0040), the Gmail scope fix and the six e-mail fixes (the plan recommends yes to all three).
+- [ ] `AI_DISCOVERY_ENABLED` is **on** unless set to `false`: decide for the first release.
+- [ ] Check that the privacy notice covers what will go live.
 
-## Decisions for the owner
+## Read from production first
+
+- [ ] Render: followed branch, auto-deploy, build and start commands, disk path, `DATABASE_PATH`, `MEDIA_DIR`, one instance, deployed commit. Until then treat any push to the deployment branch as a release.
+- [ ] The admin system page: schema version and pending migrations (expected 30 and 0). If it is something else, stop: the plan's assumption is wrong.
+- [ ] Free space on the disk and the size of the database.
+
+## Integrate (plan, section 6)
+
+- [ ] `integration/release-1` from this branch; merge the deployment branch, then the e-mail fixes, then the hardening line. **Do not merge `main` in place of the deployment branch: it has no Gmail migration.**
+- [ ] After the hardening merge: `backup` must not migrate; both `local.ts` modules kept; the snapshot name race fixed; restore publishes without overwriting; every admin route has a policy line.
+- [ ] Full checks on the final head (`npm ci`, `npx tsc -b`, `npx oxlint`, `npm test`, `npm run i18n`, `npm run build`, `npm run check:seo`), journeys and accessibility audits on a scratch server.
+- [ ] CI green on Linux (draft pull request). It has never been green yet.
+
+## Before deploying (plan, section 7)
+
+- [ ] Backup with the code that is running; check the copy; take it and `media/` off the disk.
+- [ ] Restore drill on your computer with that copy, on the integrated build and on the deployed code.
+- [ ] Hard-link probe on the real disk.
+- [ ] A `restore-ready.sqlite` copy beside the live database, the deployed commit id written down.
+- [ ] Repeat the backup, its check and the copy immediately before the deploy.
+
+## Scheduling and operation
 
 - [ ] **Scheduling expectations.** Scheduled automations run only when the daily maintenance runs or someone presses "Check what is due now". The daily maintenance runs a day
       after each server start, so frequent deploys or restarts delay it. Decide whether that is enough, or whether a real scheduler should be added later (not part of PROMPT 41;
       it would need its own verification).
+- [ ] The evaluation lock coordinates processes on **one machine** that share the database file (the server and `cli.ts maintenance`). If the platform ever runs several instances on
+      different hosts, this is not enough (see TRIGGER_AND_EXECUTION_MODEL.md, "The evaluation lock"). After a crash with the lock held, evaluations are refused for up to ten minutes.
 - [ ] **The proposal type** (`stale_request_triage`) needs `AI_AUTOMATION_ENABLED=true` in production (the PROMPT 33 switch). Decide whether to switch it on; until then its real
       runs are skipped with a clear reason and its preview still works.
 - [ ] **Visit measurement** must be on (and consented visits must arrive) for the analytics types to report anything; otherwise they say "unavailable", never zero.
@@ -26,14 +47,22 @@ Nothing here is done by the code; these are the owner's decisions and steps. The
 
 ## After deploying
 
+- [ ] `/api/health` and `/api/ready`; system page: current 40 (30 without the hardening line), pending 0.
+- [ ] Old requests, quotations and projects are there; Gmail status; a test enquiry's e-mail arrives.
 - [ ] Open `/admin/automation-center`, create one read-only automation, switch it on, press "Preview", then "Run now", and read the run page.
 - [ ] Press "Check what is due now" once and check the "Last checked" line.
 - [ ] Check the business analytics "Automations" section shows the run.
 - [ ] Confirm an editor account cannot open the Automation Center.
 - [ ] After a day, check that the daily maintenance evaluated the scheduled automations ("Last checked" changes without anyone pressing the button).
 - [ ] The overview shows "Times waiting for the next check…" only while a due time is waiting because a run was still going; it should disappear after the next check (TASK 43). If it stays, look at the automation's runs for one that is stuck "running".
+- [ ] Make a backup with the new code (`npm run server:backup -- <dated file>`), check it, download it.
+
+## If it goes wrong
+
+- [ ] The older build refuses an upgraded database. Going back means restoring the backup, which **loses everything written after it** (new requests, quotes, bookings, runs), not only
+      the Automation Center's rows. Follow the plan, section 10.
 
 ## Not done by this work
 
-- No real deploy, no production database, no real e-mail, no Anthropic call, no external service.
-- No new environment variable is needed.
+- No merge, push, deploy or production access; no real e-mail, Gmail, Anthropic or Google call.
+- The integrated code does not exist yet, so nothing has tested it.

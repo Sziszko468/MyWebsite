@@ -95,6 +95,9 @@ migrations as current or pending.
 What is **not** tested: a copy of the real production database (not allowed and not available); the real `0030` file and the real production data volume; migrations 9–20 on a
 database with production-sized data (the chain is tested on empty tables and on the Automation Center's rows).
 
+TASK 47 rehearsed the upgrade with the real `0030` and `0040` files on synthetic data (not a committed test) and wrote the integration and deployment plan:
+[INTEGRATION_PLAN.md](INTEGRATION_PLAN.md). Where its sections 6, 7 and 10 are more precise than the sequences below, follow the plan.
+
 The matrix answers "the current production schema" only conditionally: the production schema is **not known** here. Read it before deploying: `GET /api/ready` (migrations current or
 pending) or `SELECT version FROM schema_migrations ORDER BY version` on a copy of a backup, never on the live file with a writer.
 
@@ -216,9 +219,9 @@ and the old process's lock and the new one's evaluation exclude each other; a ne
 ## Safe deployment sequence
 
 1. **Decide the lineage** (finding 5): read production's highest migration; merge the branches that have migrations production has, run the full checks on the merged result.
-2. **Back up the live database** before the new build starts: `npm run server:backup -- <dated file>` on the instance (works from either build now). Check the line it prints (schema
-   version and the migration count it should have). Copy the file **off** the persistent disk. Copy the media folder if pictures matter.
-3. **Restore drill, once:** on a scratch path (not `DATABASE_PATH`), copy the backup and start the new build on it with a different `PORT`; check `/api/ready`.
+2. **Back up the live database** before the new build starts: `npm run server:backup -- <dated file>` on the instance. Before the deploy that is the **running** build's command, which does
+   not verify the copy: check it yourself (the command in INTEGRATION_PLAN.md, section 7). Copy the file **off** the persistent disk. Copy the media folder if pictures matter.
+3. **Restore drill, once, on your own computer** (the new build is not on the instance before the deploy): copy the downloaded backup to a scratch path and start the new build on it; check `/api/ready`.
 4. **Deploy** with a single instance; read the start-up log: `migration` lines, no "could not start".
 5. **After start:** `/api/ready` current; open `/admin/automation-center`; the checks of `LAUNCH_CHECKLIST.md`; after the first day check "Last checked".
 6. **Keep the backup** until the new build has run through a daily maintenance.
