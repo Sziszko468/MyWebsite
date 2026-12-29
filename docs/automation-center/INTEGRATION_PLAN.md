@@ -6,6 +6,11 @@ migration was changed, no hosting setting was touched and no production system w
 Evidence tags: **[E]** executed for this plan (read-only git commands, or throwaway databases and files outside the repository) · **[R]** read in the repository ·
 **[P]** from an earlier report or a public source, not re-checked against the live system · **[A]** an assumption or a prediction.
 
+> **Carried out in TASK 48 (2026-12-29).** The integration of section 6, steps S-1 to S-4, exists on the local branch `integration/release-1`; what was done, tested and found is in
+> [INTEGRATION_REPORT.md](../release/INTEGRATION_REPORT.md). This plan is kept as written before it. Where it differs from what was done: C-3 was fixed without a hard link; C-1 needed
+> 119 policy lines; section 6 did not foresee the secret of private pages in `sessionStorage`, found by the browser journeys. Blocker B-3 is only partly cleared (CI has still not
+> run); B-1, B-2, B-4, B-5 and step S-5 onwards are open. Nothing was pushed or deployed.
+
 ## 0. Verdict: READY WITH CONDITIONS
 
 **The integration can start** once the owner has made the decisions of section 11. **The deployment must not start** until the blockers below are cleared.

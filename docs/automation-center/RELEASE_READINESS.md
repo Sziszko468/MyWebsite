@@ -7,6 +7,10 @@ temporary folder, on a Windows development machine. No production database, prod
 Where a statement comes from reading the code and not from a test, it says so ("by reading"). Where a number is from a test, the test file is named. `TEST_RESULTS.md` has the
 commands and counts; this file has the reasoning, the matrix and the procedures.
 
+> **Since TASK 48** (`integration/release-1`, see [INTEGRATION_REPORT.md](../release/INTEGRATION_REPORT.md)) the single-file backup of TASK 46.1 is in
+> `server/src/modules/backups/singleFile.ts`, unchanged; `backups/local.ts` there is the operational hardening line's folder backup and restore. File and line references below are
+> to the feature branch as it was audited.
+
 ## Verdict
 
 **READY WITH CONDITIONS.** The Automation Center itself (the three migrations, the lock, the waiting slots, the maintenance step) is safe to deploy to a single SQLite instance:
