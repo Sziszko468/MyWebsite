@@ -1,7 +1,9 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Database } from '../src/db/database.ts'
 import { MIGRATIONS_DIRECTORY, MigrationError, migrate, migrationStatus, readMigrations } from '../src/db/migrate.ts'
@@ -290,4 +292,157 @@ describe('upgrading a database made by an older version of this application', ()
     expect(db.get("SELECT value FROM settings WHERE key = 'upgrade.drill'")).toEqual({ value: 'kept' })
     expect(readFileSync(join(snapshots, result.snapshot!.file)).subarray(0, 15).toString('latin1')).toBe('SQLite format 3')
   })
+})
+
+// TASK 48 (the release integration, finding C-3 of the integration plan): two starts at once. Before, both chose the same snapshot name; the one whose copy failed removed the
+// file of the other (the only copy of the database from before the upgrade) and did not start.
+describe('two processes starting at once', () => {
+  /** Runs `meanwhile` once, at the worst moment: after this connection has settled on a name, before its copy is written. */
+  function interrupted(db: Database, meanwhile: () => void): Database {
+    const run = db.run.bind(db)
+    db.run = (sql, params) => {
+      if (sql === 'VACUUM INTO ?') {
+        db.run = run
+        meanwhile()
+      }
+      return run(sql, params)
+    }
+    return db
+  }
+
+  const versionsIn = (path: string): number[] => {
+    const raw = new DatabaseSync(path, { readOnly: true })
+    try {
+      return (raw.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as { version: number }[]).map((row) => row.version)
+    } finally {
+      raw.close()
+    }
+  }
+
+  it('both start, and the copy of the database from before the upgrade is there, whole', () => {
+    const home = temp()
+    const { db, path } = database(home)
+    const directory = migrations([FIRST, SECOND])
+    migrate(db, clock(), migrations([FIRST]))
+    const snapshots = join(home, 'snapshots')
+    const options = { databasePath: path, snapshots: { days: 14, directory: snapshots }, migrationsDirectory: directory }
+    const other = database(home).db
+    let theirs: ReturnType<typeof migrateWithSnapshot> | undefined
+
+    const ours = migrateWithSnapshot(
+      interrupted(db, () => {
+        theirs = migrateWithSnapshot(other, clock(), options)
+      }),
+      clock(),
+      options,
+    )
+
+    expect(theirs?.applied).toEqual([2])
+    // This one found the work done: nothing to apply, and no copy of a half-upgraded database under a "before" name.
+    expect(ours).toMatchObject({ applied: [], snapshot: null })
+    expect(readdirSync(snapshots)).toEqual([theirs!.snapshot!.file])
+    expect(versionsIn(join(snapshots, theirs!.snapshot!.file))).toEqual([1])
+  })
+
+  it('a copy that fails removes only what that attempt made: a snapshot that appears under the plain name is left alone', () => {
+    const home = temp()
+    const { db, path } = database(home)
+    migrate(db, clock(), migrations([FIRST]))
+    const snapshots = join(home, 'snapshots')
+    mkdirSync(snapshots)
+    writeFileSync(join(snapshots, 'pre-v1-to-v2-20261116T100000Z.sqlite'), 'another process wrote this')
+    const run = db.run.bind(db)
+    db.run = (sql, params) => {
+      if (sql === 'VACUUM INTO ?') throw new Error('the disk said no')
+      return run(sql, params)
+    }
+
+    expect(() => migrateWithSnapshot(db, clock(), { databasePath: path, snapshots: { days: 14, directory: snapshots }, migrationsDirectory: migrations([FIRST, SECOND]) })).toThrow(SnapshotError)
+    expect(readdirSync(snapshots)).toEqual(['pre-v1-to-v2-20261116T100000Z.sqlite'])
+    expect(readFileSync(join(snapshots, 'pre-v1-to-v2-20261116T100000Z.sqlite'), 'utf8')).toBe('another process wrote this')
+  })
+
+  it('does not list a copy that is still being written, and removes what a killed one left behind once it is old', () => {
+    const directory = join(temp(), 'snapshots')
+    mkdirSync(directory)
+    const make = (name: string, content: string, ageDays: number) => {
+      writeFileSync(join(directory, name), content)
+      const when = new Date(Date.parse('2026-11-16T10:00:00.000Z') - ageDays * 86_400_000)
+      utimesSync(join(directory, name), when, when)
+    }
+    make('pre-v1-to-v2-20261101T000000Z.sqlite', 'x', 1)
+    make('pre-v2-to-v3-20261116T095959Z.sqlite', '', 0)
+    make('pre-v2-to-v3-20261116T095959Z.sqlite.Ab3_-x.partial', 'half', 0)
+    make('pre-v1-to-v2-20261001T000000Z.sqlite', '', 40)
+    make('pre-v1-to-v2-20261001T000000Z.sqlite.q1w2e3.partial', 'half', 40)
+    make('pre-v1-to-v2-20261001T000000Z.sqlite.q1w2e3.partial-journal', 'half', 40)
+    make('notes.partial', 'not ours', 40)
+
+    expect(listSnapshots(directory).map((entry) => entry.file)).toEqual(['pre-v1-to-v2-20261101T000000Z.sqlite'])
+    expect(pruneSnapshots(directory, 14, clock()).sort()).toEqual([
+      'pre-v1-to-v2-20261001T000000Z.sqlite',
+      'pre-v1-to-v2-20261001T000000Z.sqlite.q1w2e3.partial',
+      'pre-v1-to-v2-20261001T000000Z.sqlite.q1w2e3.partial-journal',
+    ])
+    expect(readdirSync(directory).sort()).toEqual(['notes.partial', 'pre-v1-to-v2-20261101T000000Z.sqlite', 'pre-v2-to-v3-20261116T095959Z.sqlite', 'pre-v2-to-v3-20261116T095959Z.sqlite.Ab3_-x.partial'])
+  })
+
+  it('real processes released at the same moment onto one database all start, and leave a whole copy from before', async () => {
+    const PROCESSES = 4
+    const source = (name: string) => pathToFileURL(join(import.meta.dirname, '..', 'src', name)).href
+    const script = `
+import { existsSync, writeFileSync } from 'node:fs'
+import { Database } from ${JSON.stringify(source('db/database.ts'))}
+import { migrateWithSnapshot } from ${JSON.stringify(source('db/snapshot.ts'))}
+import { systemClock } from ${JSON.stringify(source('lib/time.ts'))}
+const [path, snapshots, ready, go] = process.argv.slice(2)
+const db = new Database(path)
+writeFileSync(ready, 'ready')
+while (!existsSync(go)) await new Promise((resolve) => setTimeout(resolve, 2))
+try {
+  migrateWithSnapshot(db, systemClock, { databasePath: path, snapshots: { days: 14, directory: snapshots } })
+} catch (error) {
+  process.stderr.write(String(error && error.message))
+  process.exitCode = 1
+} finally {
+  db.close()
+}
+`
+    for (let round = 0; round < 3; round += 1) {
+      const home = temp()
+      const older = temp('cc-older-')
+      for (const migration of readMigrations(MIGRATIONS_DIRECTORY)) {
+        const name = `${String(migration.version).padStart(4, '0')}_${migration.name}.sql`
+        if (migration.version <= 8 || migration.version === 30) copyFileSync(join(MIGRATIONS_DIRECTORY, name), join(older, name))
+      }
+      const path = join(home, 'app.sqlite')
+      const seed = new Database(path)
+      migrate(seed, clock(), older)
+      seed.close()
+      const snapshots = join(home, 'snapshots')
+      writeFileSync(join(home, 'start.mjs'), script)
+      const go = join(home, 'go')
+      const children = Array.from({ length: PROCESSES }, (_, n) => {
+        const ready = join(home, `ready-${n}`)
+        const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', join(home, 'start.mjs'), path, snapshots, ready, go], { stdio: ['ignore', 'ignore', 'pipe'] })
+        let stderr = ''
+        child.stderr.on('data', (chunk) => (stderr += chunk))
+        return { ready, done: new Promise<{ code: number | null; stderr: string }>((resolve) => child.on('close', (code) => resolve({ code, stderr }))) }
+      })
+      const deadline = Date.now() + 30_000
+      while (!children.every((child) => existsSync(child.ready))) {
+        if (Date.now() > deadline) throw new Error('the processes did not start')
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      writeFileSync(go, 'go')
+      expect(await Promise.all(children.map((child) => child.done))).toEqual(Array.from({ length: PROCESSES }, () => ({ code: 0, stderr: '' })))
+
+      const all = readMigrations(MIGRATIONS_DIRECTORY).map((migration) => migration.version)
+      expect(versionsIn(path)).toEqual(all)
+      const files = readdirSync(snapshots).sort()
+      expect(files.filter((file) => !/^pre-v30-to-v\d+-\d{8}T\d{6}Z(-\d+)?\.sqlite$/.test(file))).toEqual([])
+      expect(files.length).toBeGreaterThanOrEqual(1)
+      for (const file of files) expect(versionsIn(join(snapshots, file))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 30])
+    }
+  }, 120_000)
 })

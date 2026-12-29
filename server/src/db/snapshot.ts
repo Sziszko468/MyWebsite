@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, statfsSync } from 'node:fs'
-import { join } from 'node:path'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, statfsSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { randomToken } from '../lib/crypto.ts'
 import type { Clock } from '../lib/time.ts'
 import type { Database } from './database.ts'
-import { MIGRATIONS_DIRECTORY, MigrationError, migrate, migrationStatus } from './migrate.ts'
+import { MIGRATIONS_DIRECTORY, MigrationError, migrate, readMigrations } from './migrate.ts'
 
 /**
  * A copy of the database taken just before pending migrations are applied to it, so that a migration that goes wrong has something to
@@ -17,9 +18,15 @@ import { MIGRATIONS_DIRECTORY, MigrationError, migrate, migrationStatus } from '
  *
  * Snapshots are named `pre-v<from>-to-v<to>-<time>.sqlite`, kept `days` days (`MIGRATION_SNAPSHOT_DAYS`, 0 = switched off), and the newest
  * is always kept, whatever its age. Only files with that name are ever removed.
+ *
+ * Two processes may start at once (TASK 48). A name is taken by creating it empty and exclusively, so no two attempts share one; the copy is
+ * written beside it under a `.partial` name, checked, and renamed onto the reserved name; an attempt that fails removes only those two. No
+ * hard link is needed, so a start does not depend on what the disk supports.
  */
 
 const NAME = /^pre-v(\d+)-to-v(\d+)-(\d{8}T\d{6}Z)(?:-(\d+))?\.sqlite$/
+/** The copy while it is being written, and what SQLite makes beside it. Left behind only by a process that was killed. */
+const UNFINISHED = /^pre-v\d+-to-v\d+-\d{8}T\d{6}Z(?:-\d+)?\.sqlite\.[A-Za-z0-9_-]+\.partial(?:-wal|-shm|-journal)?$/
 const DAY_MS = 86_400_000
 
 export type SnapshotFailure = 'disk_space' | 'write' | 'verify'
@@ -71,30 +78,61 @@ export function listSnapshots(directory: string): SnapshotInfo[] {
     const match = NAME.exec(file)
     if (!match) continue
     const stat = statSync(join(directory, file))
+    // An empty file is a name that has been taken for a copy that is not there (yet).
+    if (stat.size === 0) continue
     found.push({ file, bytes: stat.size, modifiedAt: new Date(stat.mtimeMs).toISOString(), from: Number(match[1]), to: Number(match[2]) })
   }
   return found.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || b.file.localeCompare(a.file))
 }
 
-/** Removes snapshots older than `days`, except the newest one. Returns the names removed. */
+/** Removes snapshots older than `days`, except the newest one, and what a killed attempt left behind that long ago. Returns the names removed. */
 export function pruneSnapshots(directory: string, days: number, clock: Clock): string[] {
   if (days <= 0) return []
   const cutoff = clock.now().getTime() - days * DAY_MS
   const [newest, ...older] = listSnapshots(directory)
-  if (!newest) return []
   const removed: string[] = []
-  for (const snapshot of older) {
-    if (Date.parse(snapshot.modifiedAt) < cutoff) {
-      rmSync(join(directory, snapshot.file), { force: true })
-      removed.push(snapshot.file)
-    }
+  const remove = (file: string) => {
+    rmSync(join(directory, file), { force: true })
+    removed.push(file)
+  }
+  if (newest) for (const snapshot of older) if (Date.parse(snapshot.modifiedAt) < cutoff) remove(snapshot.file)
+  let files: string[] = []
+  try {
+    if (existsSync(directory)) files = readdirSync(directory)
+  } catch {
+    return removed
+  }
+  for (const file of files) {
+    if (!NAME.test(file) && !UNFINISHED.test(file)) continue
+    const stat = statSync(join(directory, file), { throwIfNoEntry: false })
+    if (stat && (UNFINISHED.test(file) || stat.size === 0) && stat.mtimeMs < cutoff) remove(file)
   }
   return removed
 }
 
 const stamp = (clock: Clock): string => clock.now().toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/[-:]/g, '')
 
-function takeSnapshot(db: Database, clock: Clock, directory: string, from: number, to: number, migrationCount: number): SnapshotInfo {
+/** Takes a name nobody has: creating it empty and exclusively is the one step that two processes cannot both do, on any filesystem. */
+function reserve(directory: string, base: string): string {
+  for (let n = 1; ; n += 1) {
+    const path = join(directory, n === 1 ? `${base}.sqlite` : `${base}-${n}.sqlite`)
+    try {
+      closeSync(openSync(path, 'wx'))
+      return path
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    }
+  }
+}
+
+const versionsOf = (rows: unknown[]): number[] => (rows as { version: number }[]).map((row) => row.version)
+
+/**
+ * A checked copy of the database as `before` describes it (the migrations it had when this process looked). Null when another process
+ * migrated it before the copy was made: what was copied is then not the database from before the upgrade, and that process took its own
+ * copy before it applied anything.
+ */
+function takeSnapshot(db: Database, clock: Clock, directory: string, before: number[], to: number): SnapshotInfo | null {
   try {
     mkdirSync(directory, { recursive: true })
     const pages = db.get<{ page_count: number }>('PRAGMA page_count')?.page_count ?? 0
@@ -102,23 +140,33 @@ function takeSnapshot(db: Database, clock: Clock, directory: string, from: numbe
     const free = statfsSync(directory)
     // A copy is about the size of the database; leave half again, and a megabyte, so that the volume is not filled to the brim.
     if (free.bavail * free.bsize < pages * pageSize * 1.5 + 1_048_576) throw new SnapshotError('disk_space')
-    const base = `pre-v${from}-to-v${to}-${stamp(clock)}`
-    let file = `${base}.sqlite`
-    for (let n = 2; existsSync(join(directory, file)); n += 1) file = `${base}-${n}.sqlite`
-    const path = join(directory, file)
+    const from = before.at(-1) ?? 0
+    const path = reserve(directory, `pre-v${from}-to-v${to}-${stamp(clock)}`)
+    const file = basename(path)
+    const partial = `${path}.${randomToken(6)}.partial`
+    let published = false
     try {
-      db.run('VACUUM INTO ?', [path])
-      const copy = new DatabaseSync(path, { readOnly: true })
+      db.run('VACUUM INTO ?', [partial])
+      const copy = new DatabaseSync(partial, { readOnly: true })
+      let integrity: string | undefined
+      let copied: number[]
       try {
-        const integrity = (copy.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined)?.integrity_check
-        const recorded = (copy.prepare('SELECT COUNT(*) AS n FROM schema_migrations').get() as { n: number }).n
-        if (integrity !== 'ok' || recorded !== migrationCount) throw new SnapshotError('verify')
+        integrity = (copy.prepare('PRAGMA integrity_check').get() as { integrity_check?: string } | undefined)?.integrity_check
+        copied = versionsOf(copy.prepare('SELECT version FROM schema_migrations ORDER BY version').all())
       } finally {
         copy.close()
       }
+      if (integrity !== 'ok') throw new SnapshotError('verify')
+      if (copied.some((version) => !before.includes(version))) return null
+      if (copied.length !== before.length) throw new SnapshotError('verify')
+      // Replaces only the empty file reserved above.
+      renameSync(partial, path)
+      published = true
     } catch (error) {
-      rmSync(path, { force: true })
       throw error instanceof SnapshotError ? error : new SnapshotError('write')
+    } finally {
+      for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(`${partial}${suffix}`, { force: true })
+      if (!published) rmSync(path, { force: true })
     }
     const stat = statSync(path)
     return { file, bytes: stat.size, modifiedAt: new Date(stat.mtimeMs).toISOString(), from, to }
@@ -150,11 +198,12 @@ export interface MigrateSafelyResult {
  */
 export function migrateWithSnapshot(db: Database, clock: Clock, options: MigrateSafelyOptions): MigrateSafelyResult {
   const directory = options.migrationsDirectory ?? MIGRATIONS_DIRECTORY
-  const status = migrationStatus(db, directory)
-  const history = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")?.n === 1 ? (db.get<{ n: number }>('SELECT COUNT(*) AS n FROM schema_migrations')?.n ?? 0) : 0
+  // One reading of what the database has: what is pending, and what a copy of it must hold, come from the same answer.
+  const before = db.get("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'") ? versionsOf(db.all('SELECT version FROM schema_migrations ORDER BY version')) : []
+  const shipped = readMigrations(directory).map((file) => file.version)
   let snapshot: SnapshotInfo | null = null
-  if (status.pending > 0 && history > 0 && options.databasePath !== ':memory:' && options.snapshots.days > 0) {
-    snapshot = takeSnapshot(db, clock, options.snapshots.directory, status.current, status.latest, history)
+  if (before.length > 0 && shipped.some((version) => !before.includes(version)) && options.databasePath !== ':memory:' && options.snapshots.days > 0) {
+    snapshot = takeSnapshot(db, clock, options.snapshots.directory, before, shipped.at(-1)!)
   }
   let applied: number[]
   try {

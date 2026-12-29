@@ -9,6 +9,7 @@ import { DATABASE_NAME, MANIFEST_NAME, sha256Of } from '../src/modules/backups/a
 import { BackupCryptoError, parseBackupKey } from '../src/modules/backups/crypto.ts'
 import { GoogleDriveBackup } from '../src/modules/backups/googleDrive.ts'
 import { RestoreError, decryptFile, restoreBackup, verifyBackupDirectory, writeBackupToDirectory } from '../src/modules/backups/local.ts'
+import { NODE_STEPS } from '../src/modules/backups/singleFile.ts'
 import { TEST_KEY_TEXT, cleanScratch, scratch, setupBackup, type BackupSetup } from './driveKit.ts'
 import { startServer } from './helpers.ts'
 
@@ -283,4 +284,36 @@ describe('the commands (node server/src/cli.ts backup …), as an operator runs 
     expect(damaged.out).toMatch(/^Backup NOT OK/)
     expect(damaged.out).toMatch(/PROBLEM: media\/photo\.png: the size is 7, the manifest says 3/)
   }, 120_000)
+})
+
+// TASK 48 (the release integration, finding C-4 of the integration plan): the restored database took its name with a rename, which replaces a file that appeared after the checks.
+describe('a restore never replaces a file', () => {
+  it('leaves a file that appears at the target after the checks as it is, and nothing of its own behind', async () => {
+    const { folder } = await made()
+    const place = scratch('cc-drill-race-')
+    const target = join(place, 'app.sqlite')
+    const steps = {
+      ...NODE_STEPS,
+      link: (existing: string, name: string) => {
+        writeFileSync(name, 'someone else wrote this')
+        NODE_STEPS.link(existing, name)
+      },
+    }
+    expect(() => restoreBackup({ directory: folder, key: null, target, steps })).toThrow(/already exists; a restore never overwrites/)
+    expect(readFileSync(target, 'utf8')).toBe('someone else wrote this')
+    expect(readdirSync(place)).toEqual(['app.sqlite'])
+  })
+
+  it.each(['EPERM', 'ENOTSUP', 'EXDEV'])('writes nothing at the target where the filesystem makes no hard link (%s), and leaves nothing behind', async (code) => {
+    const { folder } = await made()
+    const place = scratch('cc-drill-nolink-')
+    const steps = {
+      ...NODE_STEPS,
+      link: () => {
+        throw Object.assign(new Error(code), { code })
+      },
+    }
+    expect(() => restoreBackup({ directory: folder, key: null, target: join(place, 'app.sqlite'), steps })).toThrow(new RegExp('did not make a hard link \\(' + code))
+    expect(readdirSync(place)).toEqual([])
+  })
 })

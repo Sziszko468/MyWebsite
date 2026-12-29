@@ -1,11 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Database } from '../../db/database.ts'
+import { randomToken } from '../../lib/crypto.ts'
 import type { Clock } from '../../lib/time.ts'
 import { createBackupSet, DATABASE_NAME, ENCRYPTED_SUFFIX, MANIFEST_NAME, sha256Of, type BackupSummary, type Manifest } from './artifacts.ts'
 import { BackupCryptoError, decryptBackup, isEncryptedBackup, keyIdOf } from './crypto.ts'
+import { NODE_STEPS, type PublishSteps } from './singleFile.ts'
 
 /**
  * Backups on a plain folder: the same files, in the same format, as the ones sent to Google Drive. This is what a restore drill uses
@@ -42,7 +44,8 @@ export async function writeBackupToDirectory(options: { db: Database; mediaDir: 
     if (hasUnsafeSegment(file.storedName)) throw new RestoreError('A file name in the backup is not acceptable.')
     const path = join(directory, ...file.storedName.split('/'))
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, file.stored)
+    // `wx`: the folder was empty a moment ago; anything that has appeared in it since is not replaced.
+    writeFileSync(path, file.stored, { flag: 'wx' })
     written.push(file.storedName)
   }
   return { ...set.summary(), directory, files: written }
@@ -203,11 +206,36 @@ export interface RestoreResult {
 }
 
 /**
- * Restores a verified backup to NEW paths. The database goes to `target` (written beside it first and renamed, so a half-written file is
- * never at `target`); the pictures, if `mediaTarget` is given, into that folder. Nothing that exists is overwritten, and a path in
+ * Writes the bytes under a name of their own, through to the disk, and then gives the file the name asked for with a hard link: atomic, and
+ * refused when something has that name, so a file that appeared after the checks is never replaced (the publication of `singleFile.ts`).
+ */
+function publishNew(target: string, bytes: Buffer, steps: PublishSteps): void {
+  const partial = `${target}.restoring-${randomToken(6)}`
+  try {
+    writeFileSync(partial, bytes, { flag: 'wx' })
+    steps.flush(partial)
+    try {
+      steps.link(partial, target)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? 'unknown error'
+      if (code === 'EEXIST') throw new RestoreError(`${target} already exists; a restore never overwrites. Choose a new file.`)
+      throw new RestoreError(`The database could not be published at ${target}: the filesystem did not make a hard link (${code}). Nothing was written there; restore into a folder on a filesystem with hard links.`)
+    }
+  } finally {
+    try {
+      steps.remove(partial)
+    } catch {
+      // A second name of the restored file, or an unused copy: harmless, and the reason a restore failed must not be lost to it.
+    }
+  }
+}
+
+/**
+ * Restores a verified backup to NEW paths. The database goes to `target` (written beside it first and given the name only when whole, so a
+ * half-written file is never at `target`); the pictures, if `mediaTarget` is given, into that folder. Nothing that exists is overwritten, and a path in
  * `protectedPaths` (the live database's) is refused whatever else is true: a restore drill happens in an empty scratch place.
  */
-export function restoreBackup(options: { directory: string; key: Buffer | null; target: string; mediaTarget?: string; protectedPaths?: readonly string[] }): RestoreResult {
+export function restoreBackup(options: { directory: string; key: Buffer | null; target: string; mediaTarget?: string; protectedPaths?: readonly string[]; steps?: PublishSteps }): RestoreResult {
   const target = resolve(options.target)
   const same = (path: string) => normalize(path).toLowerCase() === normalize(target).toLowerCase()
   if ((options.protectedPaths ?? []).some((path) => path !== ':memory:' && same(resolve(path)))) throw new RestoreError('That is the live database. A restore never writes to it: restore to a new file.')
@@ -221,9 +249,7 @@ export function restoreBackup(options: { directory: string; key: Buffer | null; 
   if (!database) throw new RestoreError('The backup has no database.')
 
   mkdirSync(dirname(target), { recursive: true })
-  const partial = `${target}.restoring-${process.pid}`
-  writeFileSync(partial, database, { flag: 'wx' })
-  renameSync(partial, target)
+  publishNew(target, database, options.steps ?? NODE_STEPS)
 
   let media: RestoreResult['media'] = null
   if (mediaTarget) {
