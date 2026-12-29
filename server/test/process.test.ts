@@ -174,7 +174,7 @@ describe('a clean start', () => {
     const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0]
     const list = await json(second.url, '/api/admin/inquiries', { headers: { Cookie: cookie } })
     expect(list.json.data.map((row: { reference: string }) => row.reference)).toEqual([reference])
-    if (process.platform !== 'win32') expect(await second.stop()).toBe(null) // (a signal handler's clean exit cannot be observed on Windows, which ends the process outright)
+    if (process.platform !== 'win32') expect(await second.stop()).toBe(0) // the signal is handled and the server leaves cleanly (Windows ends the process outright, so this cannot be observed there)
   }, 90_000)
 
   it('refuses to start without its migrations when told not to apply them, and says why', async () => {

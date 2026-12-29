@@ -30,6 +30,12 @@ const newSession = async (s: TestServer) => ({ 'X-AI-Session': (await s.api('/ap
 let counter = 0
 const post = (s: TestServer, headers: Record<string, string>, text = 'hello', id = `conv-limit-${String(counter++).padStart(10, '0')}`, signal?: AbortSignal) =>
   s.fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ conversationId: id, trigger: 'submit-user-message', language: 'en', text }), signal })
+/** A request whose answer has been read to the end. Until then the server counts it as still being written, and it allows two of those per session. */
+const answered = async (...args: Parameters<typeof post>) => {
+  const response = await post(...args)
+  await response.text()
+  return response.status
+}
 const requests = (s: TestServer) => s.db.all<{ status: string; actual_cost_usd: number | null; reserved_cost_usd: number; error_code: string | null; cost_source: string | null }>('SELECT * FROM ai_requests ORDER BY rowid')
 const waitFor = async (condition: () => boolean, ms = 3000) => {
   const until = Date.now() + ms
@@ -43,8 +49,8 @@ describe('limits', () => {
   it('limits the requests of one session, and says so with a retry hint', async () => {
     const { s } = await start((n) => say(`answer ${n}`), { AI_MAX_REQUESTS_PER_SESSION: '2' })
     const headers = await newSession(s)
-    expect((await post(s, headers)).status).toBe(200)
-    expect((await post(s, headers)).status).toBe(200)
+    expect(await answered(s, headers)).toBe(200)
+    expect(await answered(s, headers)).toBe(200)
     const refused = await post(s, headers)
     expect(refused.status).toBe(429)
     expect(refused.headers.get('retry-after')).toBeTruthy()
@@ -72,8 +78,8 @@ describe('limits', () => {
   it('limits the daily number of requests, of tokens and of conversations', async () => {
     const a = await start((n) => say(`answer ${n}`), { AI_DAILY_REQUESTS: '2' })
     const headers = await newSession(a.s)
-    await post(a.s, headers)
-    await post(a.s, headers)
+    await answered(a.s, headers)
+    await answered(a.s, headers)
     const refused = await post(a.s, headers)
     expect(refused.status).toBe(503)
     expect(((await refused.json()) as any).error.details.reason).toBe('daily_requests')
