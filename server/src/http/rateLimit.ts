@@ -88,6 +88,10 @@ export const LIMITS = {
   messageSearch: { windowMs: MINUTE, max: 20 },
   /** The e-mail provider's webhook: a handful of events per message, far below this, and a flood of unsigned ones is refused cheaply. */
   webhook: { windowMs: MINUTE, max: 240 },
+  /** An administrator's manual Gmail connection check (a real request to Google), counted per administrator. */
+  gmailCheck: { windowMs: MINUTE, max: 6 },
+  /** An administrator's manual Gmail synchronisation (a run is many requests to Google), counted per administrator. */
+  gmailSync: { windowMs: MINUTE, max: 6 },
 } as const
 
 export type LimitName = keyof typeof LIMITS
@@ -99,7 +103,7 @@ export class Limiters {
   constructor(clock: Clock, enabled: boolean) {
     this.enabled = enabled
     const make = (name: LimitName) => new RateLimiter(clock, LIMITS[name].windowMs, LIMITS[name].max)
-    this.limiters = { global: make('global'), contact: make('contact'), quote: make('quote'), catalog: make('catalog'), login: make('login'), admin: make('admin'), aiSession: make('aiSession'), aiRead: make('aiRead'), aiDiscovery: make('aiDiscovery'), aiAdmin: make('aiAdmin'), analytics: make('analytics'), events: make('events'), automation: make('automation'), customer: make('customer'), booking: make('booking'), portalAuth: make('portalAuth'), portal: make('portal'), tokenMiss: make('tokenMiss'), webhook: make('webhook'), messageSend: make('messageSend'), messageSearch: make('messageSearch') }
+    this.limiters = { global: make('global'), contact: make('contact'), quote: make('quote'), catalog: make('catalog'), login: make('login'), admin: make('admin'), aiSession: make('aiSession'), aiRead: make('aiRead'), aiDiscovery: make('aiDiscovery'), aiAdmin: make('aiAdmin'), analytics: make('analytics'), events: make('events'), automation: make('automation'), customer: make('customer'), booking: make('booking'), portalAuth: make('portalAuth'), portal: make('portal'), tokenMiss: make('tokenMiss'), webhook: make('webhook'), messageSend: make('messageSend'), messageSearch: make('messageSearch'), gmailCheck: make('gmailCheck'), gmailSync: make('gmailSync') }
   }
 
   /** Counts one request against a limit and throws the 429 when it is over. */

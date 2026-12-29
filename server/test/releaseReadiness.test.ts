@@ -326,18 +326,20 @@ describe('the migration chain', () => {
     expect(versionsOf(db)).toEqual(versions)
   })
 
-  it('treats a database from another lineage (a migration this build does not have, such as the Gmail migration 0030 of the deployment branch) as newer, and upgrades it when that file is part of the chain', () => {
+  it('upgrades a database of the deployment line (1 to 8 and the real 0030), which a build without 0030 refuses, and keeps the imported mail', () => {
     const lineage = '0030_gmail_messages.sql'
-    const gmail = "CREATE TABLE gmail_messages (id TEXT PRIMARY KEY, inquiry_id TEXT REFERENCES inquiries (id) ON DELETE SET NULL, body_text TEXT NOT NULL DEFAULT '');\n"
     const production = open(join(folder(), 'production-like.sqlite'))
-    expect(migrate(production, new TestClock(), chain('0009', { [lineage]: gmail }))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 30])
-    production.run("INSERT INTO gmail_messages (id, body_text) VALUES ('m1', 'kept')")
-    // This branch alone does not know migration 30: it refuses to start on that database.
-    expect(() => migrate(production, new TestClock())).toThrow(/migration 30, which this version of the server does not know/)
+    expect(migrate(production, new TestClock(), chain('0009', { [lineage]: readFileSync(join(MIGRATIONS_DIRECTORY, lineage), 'utf8') }))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 30])
+    production.run(
+      "INSERT INTO gmail_messages (id, gmail_message_id, gmail_thread_id, sender_address, body_text, received_at, imported_at) VALUES ('m1', 'g1', 't1', 'someone@example.com', 'kept', ?, ?)",
+      [NOW, NOW],
+    )
+    // A build that does not carry 0030 (the Automation Center branch as it was before the lines were merged) refuses to start on it.
+    expect(() => migrate(production, new TestClock(), chain('0024'))).toThrow(/migration 30, which this version of the server does not know/)
     expect(versionsOf(production)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 30])
-    // With that file in the chain (the two lineages merged) the missing migrations are applied, in order, after it.
-    expect(migrate(production, new TestClock(), chain('9999', { [lineage]: gmail }))).toEqual(versions.filter((version) => version > 8))
-    expect(versionsOf(production)).toEqual([...versions, 30].sort((x, y) => x - y))
+    // The merged chain applies what is missing, in order, although 30 is already there.
+    expect(migrate(production, new TestClock())).toEqual(versions.filter((version) => version > 8 && version !== 30))
+    expect(versionsOf(production)).toEqual(versions)
     expect(production.get<{ body_text: string }>("SELECT body_text FROM gmail_messages WHERE id = 'm1'")!.body_text).toBe('kept')
     expect(soundness(production)).toEqual({ check: 'ok', foreignKeyViolations: 0 })
   })

@@ -29,6 +29,9 @@ import { communicationRoutes } from './modules/communications/routes.ts'
 import { deliverableRoutes } from './modules/deliverables/routes.ts'
 import { clientCookieName, resolveClientSession, verifyClientCsrf } from './modules/customers/sessions.ts'
 import { contactRoutes } from './modules/contact/routes.ts'
+import { createGmailApiClient } from './modules/gmail/api.ts'
+import { GmailSync } from './modules/gmail/sync.ts'
+import { createGmailTokenService } from './modules/gmail/tokenService.ts'
 import { EmailChecks, type DnsResolver } from './modules/notifications/checks.ts'
 import { Notifier } from './modules/notifications/notifier.ts'
 import { emailRoutes } from './modules/notifications/routes.ts'
@@ -84,13 +87,17 @@ const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/
 export function createApp(deps: AppDeps): App {
   const { config, db, clock, log } = deps
   // Whatever a provider's error text or a library's exception quotes of these is masked in every log line and every stored reason.
-  for (const secret of [config.email.apiKey, config.email.webhookSecret, config.email.smtp?.password, config.email.cloudflare?.apiToken, config.ai.apiKey]) registerSecret(secret)
+  for (const secret of [config.email.apiKey, config.email.webhookSecret, config.email.smtp?.password, config.email.cloudflare?.apiToken, config.ai.apiKey, config.gmail.clientSecret, config.gmail.refreshToken]) registerSecret(secret)
   const stats: Stats = { startedAt: Date.now(), requests: 0, clientErrors: 0, serverErrors: 0, rateLimited: 0 }
   const limiters = new Limiters(clock, config.rateLimitsEnabled)
   const notifier = new Notifier({ db, config, clock, log, mailer: deps.mailer })
   const emailChecks = new EmailChecks({ config, db, clock, log, fetch: deps.fetch, dns: deps.dns })
-  const context = { config, db, clock, log, limiters, notifier, emailChecks, stats } as AppContext
+  // The Gmail connection is built once, here, from the one configuration: its token cache and its last check belong to the process.
+  const gmail = createGmailTokenService(config.gmail, { fetch: deps.fetch, clock, log })
+  const context = { config, db, clock, log, limiters, notifier, emailChecks, gmail, stats } as AppContext
   context.assistant = new Assistant(context, deps.aiModel ?? null)
+  // The Gmail API and the synchronisation that uses it: built once, over the token service above and the same injected fetch.
+  context.gmailSync = new GmailSync({ config: config.gmail, db, clock, log, api: createGmailApiClient(gmail, { fetch: deps.fetch }) })
 
   const router = new Router()
   router.add(...healthRoutes(context), ...contactRoutes(context), ...quoteRoutes(context), ...bookingRoutes(context), ...customerRoutes(context), ...workRoutes(context), ...deliverableRoutes(context), ...communicationRoutes(context), ...catalogRoutes(context), ...projectRoutes(context), ...profileRoutes(context), ...emailRoutes(context), ...aiRoutes(context), ...adminAssistantRoutes(), ...automationRoutes(), ...automationCenterRoutes(), ...analyticsRoutes(), ...adminRoutes(context))
