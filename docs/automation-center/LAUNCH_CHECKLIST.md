@@ -1,7 +1,7 @@
 # Launch checklist
 
-Nothing here is done by the code; these are the owner's decisions and steps. The feature is on branch `feature/automation-center` and, integrated with the other lines, on the local branch
-`integration/release-1` (TASK 48: [INTEGRATION_REPORT.md](../release/INTEGRATION_REPORT.md)). It is **not in `main` or the deployment branch, and not deployed**.
+Nothing here is done by the code; these are the owner's decisions and steps. The feature is on branch `feature/automation-center` and, integrated with the other lines, on
+`integration/release-1` (TASK 48: [INTEGRATION_REPORT.md](../release/INTEGRATION_REPORT.md); draft pull request #1). It is **not in `main` or the deployment branch, and not deployed**.
 The reasons, the exact conflict resolutions, the commands and the recovery steps are in [INTEGRATION_PLAN.md](INTEGRATION_PLAN.md) (TASK 47; verdict: **ready with conditions** for
 integration, **not** for deployment).
 
@@ -23,7 +23,7 @@ integration, **not** for deployment).
 - [x] `integration/release-1` from this branch; merge the deployment branch, then the e-mail fixes, then the hardening line. **Do not merge `main` in place of the deployment branch: it has no Gmail migration.**
 - [x] After the hardening merge: `backup` must not migrate; both `local.ts` modules kept; the snapshot name race fixed; restore publishes without overwriting; every admin route has a policy line.
 - [x] Full checks on the final head (`npm ci`, `npx tsc -b`, `npx oxlint`, `npm test`, `npm run i18n`, `npm run build`, `npm run check:seo`), journeys and accessibility audits on a scratch server.
-- [ ] CI green on Linux (draft pull request). It has never been green yet.
+- [x] CI green on Linux (draft pull request): green at `d164451`, 2026-12-29.
 
 ## Before deploying (plan, section 7)
 
@@ -66,5 +66,5 @@ integration, **not** for deployment).
 
 ## Not done by this work
 
-- No merge into `main` or the deployment branch, no push of the integration branch, no deploy or production access; no real e-mail, Gmail, Anthropic or Google call.
-- The integrated code has been tested on Windows only: not on Linux, not in CI, not with real data, not on Render.
+- No merge into `main` or the deployment branch, no deploy or production access; no real e-mail, Gmail, Anthropic or Google call.
+- The integrated code has not been tried with real data or on Render; the browser journeys have run on Windows only (CI covers the automated checks on Linux).

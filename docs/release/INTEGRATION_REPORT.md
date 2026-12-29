@@ -1,10 +1,13 @@
 # Controlled integration: `integration/release-1` (TASK 48)
 
-**An integration, not a deployment.** Nothing was pushed, merged into `main` or the deployment branch, or deployed. No hosting setting, environment variable, DNS record or secret was
+**An integration, not a deployment.** Nothing was merged into `main` or the deployment branch, or deployed. No hosting setting, environment variable, DNS record or secret was
 changed, no production database was connected to, and no real e-mail, Gmail or Anthropic call was made. Every database used was a throw-away one with synthetic data.
 Written 2026-12-29, on Windows, Node 22.23.1.
 
-**Status: INTEGRATION COMPLETE WITH CONDITIONS** (section 10).
+**Updated 2026-12-29:** the branch has since been pushed and a draft pull request opened ([#1](https://github.com/Sziszko468/MyWebsite/pull/1), into `deployment/render-cloudflare`), and CI
+is green on Linux at `d164451`. What changed after the first version is in section 7.4.
+
+**Status: INTEGRATION COMPLETE WITH CONDITIONS** (section 10). **Do not merge the pull request yet.**
 
 ## 1. Starting point and source branches
 
@@ -25,8 +28,10 @@ of the plan, after a release.
 
 ## 2. Branch and final commit
 
-- Branch: `integration/release-1`, local only, in the worktree `../MyWebsite-release`.
-- Last commit that changes code or tests: `4b4e3d3` (the application code last changed in `7e9672c`). The documentation commit that adds this report follows it.
+- Branch: `integration/release-1`, on `origin`, in the worktree `../MyWebsite-release`.
+- Draft pull request #1 into `deployment/render-cloudflare` (not into `main`: the branch conflicts with it, and CI does not run on a conflicted pull request). Merging it may deploy to
+  production (B-4).
+- Last commit that changes code or tests: `d164451` (section 7.4). Before the follow-up work it was `4b4e3d3`.
 
 ## 3. Merge order and commits
 
@@ -117,7 +122,7 @@ quotation links that exist today. It was already present on `feature/automation-
 
 ## 7. Tests executed
 
-The checks of 7.1 ran on `4b4e3d3`; the journeys of 7.2 on the final application code.
+The checks of 7.1 ran on `4b4e3d3`; the journeys of 7.2 on the application code as it was then. Later runs are in 7.4.
 
 ### 7.1 Checks
 
@@ -169,6 +174,37 @@ Real Chrome against the built site and the integrated server, a new database for
 | `work`, one step; analytics audit, 30 findings | the run was set up wrongly (notification language; one seed missing) | set up as documented; passed |
 | `automation-center`, one step; `ai`, one step | failed once each; the pages and the server code behind them are unchanged by the integration | both passed on a second run. The cause was not established: **treat both steps as unsteady** |
 
+### 7.4 After the first version: the Linux runs and the follow-up commits
+
+| Commit | What |
+| --- | --- |
+| `1aec5bc` | four tests made to pass on Linux (test files only) |
+| `77b675c` | merge of `1ddb295`: `react-router` 8.5.1, `vite` 8.3.7, `cross-spawn` 7.1.1 |
+| `d164451` | merge of `662f41f`: accessibility and layout fixes on `/admin/ai` and `/admin/media` |
+
+CI (the `check` job: Ubuntu, Node 22.18):
+
+| Head | Result |
+| --- | --- |
+| `f76c1d9` | type check and lint passed, **4 tests failed**, language checks and build skipped |
+| `1aec5bc` | type check, lint, tests and language checks passed; the build step was cancelled by the next push |
+| `d164451` | **every step passed**: install, type check, lint, tests, language checks, build and page check |
+
+The four failures did not show on Windows. The changes are in the tests, not in the product:
+
+| Test | Cause | Change |
+| --- | --- | --- |
+| `aiLimits`, two tests | the next request was sent before the previous answer had been read; an unread answer still counts as being written, so the limit of two per session could refuse a third request before the limit under test did | the tests read each answer first |
+| `process`, restart | a handled `SIGTERM` ends with exit code 0, not by signal; Windows cannot observe this | expects 0 |
+| `reliability`, redacted configuration | the admin System page shows the media folder, as the deployed line does; on Windows its backslashes hid the path from the assertion | asserts that the database file is not shown; the page was left as it is |
+
+Locally on `d164451` (Windows, Node 22.23.1): `npm ci`, `npm audit` (0 findings), `npx tsc -b`, `npx oxlint`, `npm test` (4835 of 4835, 216 files), `npm run i18n:check`,
+`npm run i18n:validate`, the build with the site address and `npm run check:seo` (131 files, 100 indexable, 31 noindex) all passed.
+
+**Not repeated on `d164451`:** the browser journeys and audits of 7.2. Two narrower browser checks were reported by the work that made the changes: the administration audit on the
+branch of `662f41f` (on top of `f76c1d9`, without the dependency update) gave 1368 views and no finding, on a scratch database with no enquiry or quotation request, so those detail
+screens were not visited; after the dependency update the public pages of the built site were walked through in English, at desktop size only.
+
 ## 8. Existing features verified
 
 "Journey" means a script driving a real Chrome against the built site and the integrated server; "tests" means the automated suite.
@@ -195,22 +231,22 @@ Real Chrome against the built site and the integrated server, a new database for
 
 | Risk | Severity | Note |
 | --- | --- | --- |
-| `npm audit`: `cross-spawn` 7.0.6 (critical, through `@ai-sdk/mcp`, a Windows command injection), `react-router` 8.5.0 (high, server-side rendering), `vite` 8.3.5 (critical, a development server exposed to a network) | to fix soon | the same versions on the deployed line and on `main`: not introduced here, not changed here (an update is a task of its own) |
+| `npm audit`: `cross-spawn` 7.0.6, `react-router` 8.5.0, `vite` 8.3.5 | **fixed** after the first version | `1ddb295`, 0 findings on `d164451`; the deployed line and `main` keep the old versions until a release |
 | `AI_DISCOVERY_ENABLED` defaults to on | decide before the release | see section 10 |
 | Two processes starting at once write two snapshots | low | both are whole; the retention rule prunes them |
 | The snapshot name says `v30-to-v40` while 9 to 23 are applied too | cosmetic | C-6 |
 | 28 journey selector baselines were recorded, not converted to `data-testid` | low | the guard only stops them growing |
-| `/admin/ai`: two moderate axe rules (`landmark-unique`, `heading-order`); `/admin/media`: scrolls sideways on phone widths and has small inputs | moderate, not from this task | found by the administration audit, same before the integration |
+| `/admin/ai`: two moderate axe rules; `/admin/media`: sideways scroll on phone widths and small inputs | **fixed** after the first version | `662f41f` (section 7.4) |
 | Two journey steps failed once and passed on the second run (section 7.3) | low | cause not established |
 | Another `analytics-journey` step asks for the last 90 days of the synthetic records | test only | may start failing in February 2027 |
-| Everything ran on Windows | unknown | Linux only in CI, which has not run (B-3) |
+| Browser journeys and audits have run on Windows only | unknown | on Linux CI runs the type check, lint, tests, language checks and build (section 7.4) |
 
 **Not run:** `l10n-journey` (needs `wrangler`, which is a download); `shop4` scenarios F and G; the per-feature audit scripts other than those in 7.2; performance measurements.
 
 ## 10. Production readiness
 
-**Ready for a release rehearsal, not for a release.** The code is integrated and its checks were run on one Windows machine. Nothing here says the deployed site will upgrade cleanly:
-that needs the owner's facts and the real data.
+**Ready for a release rehearsal, not for a release.** The code is integrated and its checks pass on Windows and, in CI, on Linux. Nothing here says the deployed site will upgrade
+cleanly: that needs the owner's facts and the real data.
 
 Compatibility with what is running today:
 
@@ -219,18 +255,18 @@ Compatibility with what is running today:
 | Database | the upgrade is forward-only: after it the deployed code refuses the database. Going back means restoring the copy taken before the deploy |
 | HTTP API | every route of the deployed line is still there with the same guard (section 5) |
 | Build | `npm run build` now runs `i18n:check` first, so a missing translation stops a deploy. It does not need the separately installed spell checker |
-| Node | `>=22.18`, as before; CI uses 22.18, these checks used 22.23.1 |
+| Node | `>=22.18`, as before; CI passed on 22.18, the local checks used 22.23.1 |
 | Start | the same start command; a start with pending migrations now writes a snapshot first and needs disk space for it |
 | Settings | no new variable is required. `AI_DISCOVERY_ENABLED` is **on** by default: set it to `false` in production for the first release unless the assistant is meant to be live |
-| Cloudflare | `worker/` and `wrangler.jsonc` come from `feature/automation-center` unchanged; its builds were already failing before this task and the cause is only in Cloudflare's log |
+| Cloudflare | `worker/` and `wrangler.jsonc` come from `feature/automation-center` unchanged; its builds were already failing before this task, still fail on `d164451`, and the cause is only in Cloudflare's log |
 
-Blockers that stay open (the identifiers are the integration plan's):
+Blockers (the identifiers are the integration plan's). B-3 is cleared; the other four are open:
 
 | ID | Blocker |
 | --- | --- |
 | B-1 | which migrations production has applied has not been read |
 | B-2 | no verified backup of production and no restore rehearsed on its data |
-| B-3 | **partly cleared**: the integrated code now exists and was checked on Windows. CI has never been green and has never run on it, so nothing has run on Linux |
+| B-3 | **cleared**: the integrated code exists, and CI is green on Linux at `d164451` (section 7.4) |
 | B-4 | what Render follows and runs (branch, auto-deploy, commands, disk path) is not verified |
 | B-5 | whether Render's disk makes hard links is not known (probe D-4) |
 
@@ -239,8 +275,8 @@ Blockers that stay open (the identifiers are the integration plan's):
 1. **S-0, facts from Render** (no code): followed branch, auto-deploy, build and start commands, disk mount, `DATABASE_PATH`, `MEDIA_DIR`, instance count, deployed commit, free disk space, database size.
 2. **S-5, rehearsal on real data** (D-1 to D-3 of the plan): back up production with the code now running, verify the copy, take it off the host, start the integrated build on a copy and the deployed code on another.
 3. **D-4**, the hard-link probe on the Render disk.
-4. **S-6, Linux**: with the owner's word, push `integration/release-1` and open a draft pull request so CI runs. A push also starts a Cloudflare build.
+4. **S-6, Linux: done** (section 7.4). The pull request stays a draft until the steps above are through.
 5. **S-7**, release in a quiet hour, following section 7 of the plan. The deployment branch moves only then.
-6. Separately: update the three dependencies `npm audit` reports (section 9).
+6. Separately: the three dependencies `npm audit` reported are updated (`1ddb295`): **done**.
 
 Before using `cp` in step D-5, note that it replaces an existing file without asking: use `cp -i`.
