@@ -267,7 +267,7 @@ On `integration/release-1`, Windows 11 (NTFS), Node 22. The gap (found reading T
 | `npm run build`, `npm run check:seo` | exit 0; OK: 131 files, 100 indexable, 31 noindex |
 | Restore drill with real processes, with a marked copy of the backup added | passed |
 
-Not run: Linux (no local Linux environment; the commit of this task was not pushed, so CI has not seen it), browser journeys and accessibility audits (no screen changed). Not verified: Render's disk, a production restore drill, the real Google Drive, power loss. The Cloudflare `Workers Builds` check failure is unresolved.
+Linux: after the commit was pushed, the CI `check` job on ubuntu-latest passed on `52b58d7` (`npm ci`, typecheck, lint, `npm test`, language checks, build with its page checks). There is no local Linux environment, and the test counts of that run were not read. Not run: browser journeys and accessibility audits (no screen changed). Not verified: Render's disk, a production restore drill, the real Google Drive, power loss. The Cloudflare `Workers Builds` check failed on that commit too and is unresolved.
 
 ## Defects found and fixed during verification
 
