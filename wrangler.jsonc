@@ -14,6 +14,9 @@
   "name": "mywebsite",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-10",
+  // The workers.dev address stays off. Without this line every deployment switches it on again,
+  // whatever the dashboard says.
+  "workers_dev": false,
   // Nothing is logged by the script, and no log is wanted for a language redirect.
   "observability": { "enabled": false },
   "assets": {
