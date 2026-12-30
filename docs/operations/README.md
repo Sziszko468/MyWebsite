@@ -35,6 +35,13 @@ The owner's answers are recorded here and in the [remediation log](../audit/REME
 | E-mail | Cloudflare Email Sending / SMTP `smtp.mx.cloudflare.net`; a test e-mail arrived | The test e-mail is a fact the owner saw. **SPF, DKIM and DMARC are unverified.** The e-mail page's checks (DNS lookups) show what a resolver sees; they were not run against the real domain. |
 | Google OAuth consent screen | previously reported *In production* | **Unverified.** A client left in *Testing* ends its refresh token after 7 days and would silently stop the Drive backups (finding K-4). Check in the Google Cloud console. |
 
+## Node version
+
+- **Supported: Node 22.22.0 or newer, below 23** (`engines` in `package.json`). The floor is what the locked dependencies need: `react-router` 8.5.1 asks for `>=22.22.0` and every other package accepts older releases (the backend's own need, running TypeScript without a flag, is 22.18). The ceiling keeps a host from moving to a major version nothing here was tested on.
+- **Run and tested: 22.24.0**, named in `.node-version`: the newest Node 22 release on 2026-12-30, a security release. The three CI workflows set Node up from that file, and Render reads it too.
+- **On Render:** set no `NODE_VERSION` variable, because Render gives it precedence over `.node-version`. This is Render's documented order; it was not tried on the service, and the file reaches Render only once it is on the deployed branch.
+- **Updating:** the pin does not move by itself, so a new Node security release has to be taken on purpose: change `.node-version`, run `npm ci` and the checks on that release, and push. Raise the floor only when a dependency or the code needs it (`package.json`, the lockfile's root entry and these lines together). `server/test/ciWorkflow.test.ts` fails if the floor, the pin and the workflows stop agreeing.
+
 ## The canonical host
 
 Decision: **`https://szilardkiss.com`** (no `www`). In the code:

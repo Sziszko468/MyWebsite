@@ -38,7 +38,7 @@ Open each, note what you see (names only; never paste a value) and the date.
 | R-1 | Render → service → Disks | persistent disk mounted at the folder of `DATABASE_PATH` and `MEDIA_DIR`? size? |  2026-11-16, owner: mounted at `/var/data`. **Unverified** (not seen in the dashboard); the System page now shows the free space of the folder the database lives in  |
 | R-2 | Render → Environment | all expected variable names present, no `ANTHROPIC_MODEL`? | |
 | R-3 | Render → Environment | `TRUST_PROXY` value; measured? |  2026-11-16, owner: was `0`. **Unverified**, and `0` is probably wrong behind a proxy. The System page now measures it (docs/operations/README.md); do not guess a number  |
-| R-4 | Render → Settings | build command, start command, Node version ≥ 22.18 | |
+| R-4 | Render → Settings | build command, start command, Node version (22.22.0 or newer, below 23, since TASK 50.1) | |
 | R-5 | Render → Settings | health check path | |
 | R-6 | Render → Settings | deployed branch; auto-deploy on/off | |
 | R-7 | Render → Events | last successful deploy and its commit | |

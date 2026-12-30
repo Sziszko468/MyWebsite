@@ -2,6 +2,8 @@
 
 React + TypeScript + Vite. Racing Red edition: Dark and Light themes, three languages (hu default, en, nl).
 
+Needs **Node 22.22.0 or newer, below 23**; `.node-version` names the release that CI tests and the host is meant to run ([why, and how to update it](docs/operations/README.md#node-version)).
+
 ```bash
 npm run dev        # dev server; /hu/design-system shows every token and component
 npm run build      # type-check + production build + one HTML file per page, sitemap, robots.txt, _headers (VITE_SITE_URL: see "Search, speed, accessibility and security")
@@ -671,7 +673,7 @@ That audit (PROMPT 11) was made when this repository had no backend; the backend
 
 ## Backend
 
-`server/` is the backend: it receives the contact form and the quote builder, stores them, e-mails the owner, serves the shop's catalogue and has an administration at `/admin` for the owner (a single-page application: `docs/admin/README.md`). It is one Node program (22.18 or newer, TypeScript run directly, **no runtime dependencies**) with a SQLite file. Everything about it, in one place: `docs/backend/README.md` (configuration, every endpoint, the administration's access rules, e-mail, what is stored about people, deployment, test results, and a list of what was **not** verified). The design and the audit it was built from: `docs/backend/architecture.md`.
+`server/` is the backend: it receives the contact form and the quote builder, stores them, e-mails the owner, serves the shop's catalogue and has an administration at `/admin` for the owner (a single-page application: `docs/admin/README.md`). It is one Node program (Node 22.22.0 or newer, below 23; TypeScript run directly, **no runtime dependencies**) with a SQLite file. Everything about it, in one place: `docs/backend/README.md` (configuration, every endpoint, the administration's access rules, e-mail, what is stored about people, deployment, test results, and a list of what was **not** verified). The design and the audit it was built from: `docs/backend/architecture.md`.
 
 ```bash
 cp .env.example .env                                   # every setting, described; no secrets in the file

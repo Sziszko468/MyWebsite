@@ -87,6 +87,59 @@ describe('no workflow can deploy anything', () => {
   })
 })
 
+describe('one Node version for the project, the CI and the host', () => {
+  const engines = (JSON.parse(text('package.json')) as { engines: { node: string } }).engines.node
+  const [, floor = '', ceiling = ''] = /^>=(\d+\.\d+\.\d+) <(\d+)$/.exec(engines) ?? []
+  const locked = (JSON.parse(text('package-lock.json')) as { packages: Record<string, { engines?: { node?: string } }> }).packages
+
+  const compare = (a: string, b: string): number => {
+    const [x, y] = [a, b].map((version) => version.split('.').map(Number))
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]
+  }
+
+  /** The lowest Node 22 release a range accepts (null: none). Reads the forms the lockfile uses: `>=a` and `^a`, joined by `||`. */
+  const node22Floor = (range: string): string | null => {
+    const floors = range.split('||').flatMap((alternative) => {
+      const match = /^\s*(>=|\^)\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?\s*$/.exec(alternative)
+      if (!match) throw new Error(`cannot read the engine range "${range}"`)
+      const [, operator, major, minor = '0', patch = '0'] = match
+      if (Number(major) === 22) return [`22.${minor}.${patch}`]
+      return operator === '>=' && Number(major) < 22 ? ['22.0.0'] : []
+    })
+    return floors.sort(compare)[0] ?? null
+  }
+
+  it('declares a floor and a ceiling, the same in the lockfile', () => {
+    expect(floor, engines).not.toBe('')
+    expect(ceiling).toBe('23')
+    expect(locked[''].engines?.node).toBe(engines)
+  })
+
+  it('declares a floor that every locked package accepts', () => {
+    const refusing = Object.entries(locked).flatMap(([path, { engines: wanted }]) => {
+      if (!path || !wanted?.node) return []
+      const needs = node22Floor(wanted.node)
+      return needs !== null && compare(needs, floor) <= 0 ? [] : [`${path} asks for ${wanted.node}`]
+    })
+    expect(refusing).toEqual([])
+  })
+
+  it('names one exact release inside that range in .node-version, which the host reads', () => {
+    const pinned = text('.node-version').trim()
+    expect(pinned).toMatch(/^22\.\d+\.\d+$/)
+    expect(compare(pinned, floor)).toBeGreaterThanOrEqual(0)
+  })
+
+  it('sets up Node from that file in every workflow that sets it up', () => {
+    for (const name of workflowFiles) {
+      const body = text(`.github/workflows/${name}`)
+      const setups = body.match(/uses: actions\/setup-node@/g) ?? []
+      expect(body.match(/node-version-file: \.node-version\n/g) ?? [], name).toHaveLength(setups.length)
+      expect(body, name).not.toMatch(/\bnode-version:/)
+    }
+  })
+})
+
 describe('the smoke test of a deployed site', async () => {
   // A dynamic import with a computed address: the script is plain JavaScript and the typechecker need not describe it.
   const smokeModule = pathToFileURL(join(root, 'scripts', 'smoke-ready.mjs')).href

@@ -18,7 +18,7 @@ Nothing here was done by the assistant: it needs the owner's accounts, DNS and a
 
 ## 1. Before anything
 
-- [ ] Node ≥ 22.18 on the host; a persistent disk for the SQLite file (`DATABASE_PATH`) and for `MEDIA_DIR`.
+- [ ] Node 22.22.0 or newer, below 23, on the host (`.node-version` names the release); a persistent disk for the SQLite file (`DATABASE_PATH`) and for `MEDIA_DIR`.
 - [ ] **Back up the database** (`npm run server:backup`). Migration 0007 rebuilds `quote_requests` and `email_deliveries`; the migration runner refuses to start a server on a database newer than its code and refuses an edited migration, so the rollback is *restore the backup and start the previous version*.
 - [ ] `git` state: the branch you are deploying contains PROMPT 17, 20 and 21 (PROMPT 21's work is uncommitted on `feature/quote-integration` until you decide), reviewed.
 
