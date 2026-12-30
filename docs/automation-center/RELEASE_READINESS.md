@@ -17,7 +17,8 @@ commands and counts; this file has the reasoning, the matrix and the procedures.
 >
 > **Since TASK 48.2** `.backup-incomplete` decides: `backup verify` rejects and `backup restore` refuses a folder that holds it, whatever else is in it, and also when it cannot be
 > checked. Removing it is the last step of making a backup, and a marker that will not go fails the backup. Still open, and not resolved by this: Render's filesystem is unverified,
-> no restore drill has run in production, the real Google Drive is unverified and the Cloudflare `Workers Builds` check fails.
+> no restore drill has run in production and the real Google Drive is unverified. (The Cloudflare `Workers Builds` failures seen then came from preview builds of branches other than
+> `main`, turned off on 2026-12-30; see the repository's README.)
 
 ## Verdict
 
