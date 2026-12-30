@@ -7,12 +7,12 @@ export const pageText = {
     /** The full stop at the end is the page's secret: it is its own button. */
     headline: tri('LÉPJ BE A KÍSÉRLETI DIGITÁLIS VILÁGBA', 'ENTER THE EXPERIMENTAL SIDE', 'STAP DE EXPERIMENTELE KANT OP'),
     lead: tri(
-      'Öt interaktív élmény. Végtelen lehetőség. Egy digitális játszótér.',
-      'Five interactive environments. Endless possibilities. One digital playground.',
-      'Vijf interactieve omgevingen. Eindeloze mogelijkheden. Eén digitale speeltuin.',
+      'Hat interaktív élmény. Végtelen lehetőség. Egy digitális játszótér.',
+      'Six interactive environments. Endless possibilities. One digital playground.',
+      'Zes interactieve omgevingen. Eindeloze mogelijkheden. Één digitale speeltuin.',
     ),
     create: tri('Kezdd az elsővel', 'Start with the first', 'Begin met de eerste'),
-    explore: tri('Az öt élmény', 'The five experiences', 'De vijf ervaringen'),
+    explore: tri('A hat élmény', 'The six experiences', 'De zes ervaringen'),
     fieldLabel: tri(
       'Mozgó piros vonalak, amelyek követik a pointert. Díszítés, nincs benne információ.',
       'Moving red lines that follow the pointer. Decoration only; it carries no information.',
@@ -20,19 +20,28 @@ export const pageText = {
     ),
   },
   discovery: {
-    title: tri('Öt környezet. Öt szabály.', 'Five environments. Five rules.', 'Vijf omgevingen. Vijf regels.'),
+    title: tri('Hat környezet. Hat szabály.', 'Six environments. Six rules.', 'Zes omgevingen. Zes regels.'),
     intro: tri(
       'Mozgasd az egeret, érintsd meg vagy húzd az előnézeteket: mindegyik a maga módján felel. Aztán nyisd meg.',
       'Hover, touch or drag a preview: each one answers in its own way. Then open it.',
       'Beweeg, raak aan of sleep over een voorbeeld: elk antwoordt op zijn eigen manier. Open het daarna.',
     ),
     open: tri('Megnyitás', 'Open', 'Openen'),
+    /** Said on every tile: which experiences answer the visitor, and with what. */
+    inputsLabel: tri('Így irányíthatod', 'Steer it with', 'Bedien het met'),
+    inputs: {
+      pointer: tri('Pointer', 'Pointer', 'Aanwijzer'),
+      touch: tri('Érintés', 'Touch', 'Aanraking'),
+      keys: tri('Billentyűk', 'Keys', 'Toetsen'),
+      text: tri('Saját szavak', 'Your own words', 'Eigen woorden'),
+    },
     previewHint: {
       'particle-universe': tri('Mozgasd: eltaszítja őket. Nyomd: magához húzza.', 'Move to push them away. Press to pull them in.', 'Beweeg om ze weg te duwen. Druk om ze aan te trekken.'),
       'liquid-matter': tri('Mozgasd: a foltok követnek és összeolvadnak.', 'Move: the blobs follow and merge.', 'Beweeg: de vlekken volgen en smelten samen.'),
       'type-in-motion': tri('Mozgasd a betűk fölött: megnyúlnak.', 'Move over the letters: they stretch.', 'Beweeg over de letters: ze rekken uit.'),
       'infinite-space': tri('Mozgasd: kormányoz. Nyomd: gyorsít.', 'Move to steer. Press to speed up.', 'Beweeg om te sturen. Druk om te versnellen.'),
       'chromatic-distortion': tri('Mozgasd: széthúzza a színeket.', 'Move to pull the colours apart.', 'Beweeg om de kleuren uit elkaar te trekken.'),
+      'generative-objects': tri('Mozgasd: elforgatja a tárgyat.', 'Move to turn the object.', 'Beweeg om het voorwerp te draaien.'),
     },
   },
   philosophy: {
@@ -68,7 +77,7 @@ export const pageText = {
         ),
       },
       {
-        name: tri('Generatív vizuálok', 'Generative visuals', 'Generatieve beelden'),
+        name: tri('Generatív látványelemek', 'Generative visuals', 'Generatieve beelden'),
         text: tri(
           'Szabályok és egy mag rajzolják a képet: ugyanazok a számok mindig ugyanazt adják, más mag mást.',
           'Rules and a seed make the picture: the same numbers always make the same piece, another seed another one.',
@@ -76,9 +85,9 @@ export const pageText = {
         ),
       },
       {
-        name: tri('Valós idejű renderelés', 'Real-time rendering', 'Realtime renderen'),
+        name: tri('Valós idejű megjelenítés', 'Real-time rendering', 'Realtime renderen'),
         text: tri(
-          'Mindent élőben a te böngésződ és videókártyád rajzol, az eszközödhöz igazodó minőségben.',
+          'Mindent élőben a te böngésződ és videokártyád rajzol, az eszközödhöz igazodó minőségben.',
           'All of it is drawn live by your browser and graphics card, at a quality that follows your device.',
           'Alles wordt live getekend door je browser en videokaart, in een kwaliteit die bij je apparaat past.',
         ),
@@ -96,9 +105,9 @@ export const pageText = {
   closing: {
     title: tri('AZ EGYETLEN HATÁR AZ, AMIT KÉPES VAGY ELKÉPZELNI.', 'THE ONLY LIMIT IS WHAT YOU CAN IMAGINE.', 'DE ENIGE GRENS IS WAT JE KUNT BEDENKEN.'),
     text: tri(
-      'Öt játszótér nyitva áll. Kezdd a legfurcsábbal.',
-      'Five playgrounds are open. Start with the strangest.',
-      'Vijf speeltuinen staan open. Begin met de vreemdste.',
+      'Hat játszótér nyitva áll. Kezdd a legfurcsábbal.',
+      'Six playgrounds are open. Start with the strangest.',
+      'Zes speeltuinen staan open. Begin met de vreemdste.',
     ),
     cta: tri('Kezdj kísérletezni', 'Start experimenting', 'Begin met experimenteren'),
     back: tri('Vissza a portfólióba', 'Back to the portfolio', 'Terug naar het portfolio'),

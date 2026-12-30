@@ -120,6 +120,11 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--size-touch);
+  /* Also on a button ("Measurement settings"): without these it is drawn as the browser's grey button (2.9:1 in the dark theme). */
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
   color: var(--color-text-secondary);
   font-size: var(--fs-sm);
   text-decoration-color: transparent;

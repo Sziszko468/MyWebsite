@@ -25,6 +25,13 @@ export const nl: Dictionary = {
   },
   cta: {
     startProject: 'Start een project',
+    // PROMPT 40: a project page's "this kind of work" strip, the Work page's closing band and the Lab's way to the matching starting point.
+    projectShows: 'Dit project laat werk zien zoals:',
+    similarTitle: 'Heb je een project zoals deze?',
+    similarText: 'Bekijk welke dienst of welk startpunt erbij past, of vertel me er meteen over.',
+    similarServices: 'Bekijk de diensten',
+    similarTalk: 'Of neem gewoon contact op',
+    labNext: 'Ik bouw ook digitale ervaringen op maat',
   },
   intro: {
     titleLine1: 'Welkom in',
@@ -55,8 +62,10 @@ export const nl: Dictionary = {
   },
   footer: {
     role: 'Websites en webapplicaties, ontworpen en gebouwd.',
-    navLabel: 'Footermenu',
-    pagesHeading: "Pagina's",
+    navLabel: 'Menu onderaan de pagina',
+    pagesHeading: "Pagina’s",
+    commandCenter: 'Commandocentrum',
+    archive: 'Digitaal archief',
     contactHeading: 'Contact',
     contactIntro: 'Heb je een idee of een vraag? Laten we praten.',
     contactLink: 'Neem contact op',
@@ -101,7 +110,7 @@ export const nl: Dictionary = {
       clients: {
         label: 'Klanten en bedrijven',
         title: 'Heb je een idee? Laten we het realiseren.',
-        text: 'Moderne, responsieve websites en webapplicaties voor zakelijke doelen, met doordacht ontwerp en doordachte ontwikkeling.',
+        text: 'Moderne websites en webapplicaties die op elk apparaat goed werken, voor zakelijke doelen, met doordacht ontwerp en doordachte ontwikkeling.',
         cta: 'Start een project',
       },
     },
@@ -137,10 +146,12 @@ export const nl: Dictionary = {
     },
     build: {
       title: 'Wat ik bouw',
+      // PROMPT 40: a block whose service has a page links to it.
+      open: 'Bekijk de dienst',
       items: {
         websites: {
           title: 'Websites',
-          text: 'Responsieve, moderne websites met een eigen visuele identiteit.',
+          text: 'Moderne websites die op elk apparaat goed werken, met een eigen visuele identiteit.',
         },
         webapps: {
           title: 'Webapplicaties',
@@ -152,7 +163,7 @@ export const nl: Dictionary = {
         },
         integrations: {
           title: 'Integraties',
-          text: "API's en digitale diensten koppelen op basis van wat het project echt nodig heeft.",
+          text: "API’s en digitale diensten koppelen op basis van wat het project echt nodig heeft.",
         },
       },
     },
@@ -167,7 +178,7 @@ export const nl: Dictionary = {
     },
     lab: {
       title: 'Het lab',
-      intro: 'Een experimentele digitale speeltuin: vijf interactieve WebGL-ervaringen, van deeltjes tot chromatische vervorming. Drie voorbeelden hier, alle vijf wachten in het Lab.',
+      intro: 'Een experimentele digitale speeltuin: zes interactieve WebGL-ervaringen, van deeltjes tot procedurele voorwerpen. Drie voorbeelden hier, alle zes wachten in het Lab.',
       enter: 'Het Lab binnengaan',
       open: 'Openen',
     },
@@ -231,7 +242,7 @@ export const nl: Dictionary = {
   contactPage: {
     meta: {
       title: 'Contact',
-      description: 'Schrijf me over een professionele kans, een samenwerking of een webontwikkelproject.',
+      description: 'Schrijf me over een professionele kans, een samenwerking of een project voor webontwikkeling.',
     },
     hero: {
       title: 'Heb je een goed idee?',
@@ -264,9 +275,9 @@ export const nl: Dictionary = {
         kind: {
           label: 'Waarover wil je praten?',
           options: {
-            job: 'Een baankans',
+            job: 'Een baan',
             collaboration: 'Samenwerking',
-            project: 'Een webontwikkelproject',
+            project: 'Een project voor webontwikkeling',
             other: 'Iets anders',
           },
         },
@@ -285,7 +296,7 @@ export const nl: Dictionary = {
       subjects: {
         job: 'Een professionele kans',
         collaboration: 'Samenwerking',
-        project: 'Een webontwikkelproject',
+        project: 'Een project voor webontwikkeling',
       },
       errors: {
         required: {
@@ -354,6 +365,9 @@ export const nl: Dictionary = {
       banner: 'Voorbeeld: dit project is nog niet openbaar (stand: {state}). Alleen jij ziet het, ingelogd in het beheer.',
       signIn: 'Log in op het beheer om het voorbeeld te zien.',
       states: { draft: 'concept', published: 'gepubliceerd', archived: 'gearchiveerd' },
+      linkBanner: 'Link naar een voorbeeld: dit project is nog niet openbaar (status: {state}). Iedereen met deze link kan het zien tot de link afloopt.',
+      languageGap: 'Bezoekers zien dit project nog niet in deze taal: hier ontbreekt tekst of een afbeeldingsbeschrijving.',
+      gone: 'Deze link naar het voorbeeld is verlopen of ingetrokken.',
     },
     videoLink: 'Video',
     repoName: 'In de repository en in de interface: {name}',
@@ -388,6 +402,7 @@ export const nl: Dictionary = {
       problem: 'Welk probleem het aanpakt',
       goal: 'Het doel van de ontwikkeling',
       role: 'Mijn rol',
+      services: 'Uitgevoerde diensten',
     },
     challenge: {
       problem: 'Het probleem',
@@ -458,6 +473,7 @@ export const nl: Dictionary = {
     region: 'Meting en privacy',
     title: 'Mogen we meten wat er op deze site werkt?',
     text: 'We zouden anonieme gebeurtenissen sturen, bijvoorbeeld welke pagina is geopend. Ze bevatten geen persoonsgegevens en wat je in een formulier typt wordt nooit verstuurd.',
+    textOwn: 'We zouden op de eigen server van deze site tellen wat bezoekers openen en hoe ver ze komen: onder een willekeurig id voor dit bezoek en, als je via de link van een campagne kwam, de naam daarvan. Wat je in een formulier typt, hoort daar nooit bij.',
     accept: 'Accepteren',
     decline: 'Nee, bedankt',
     details: 'Details in de privacyverklaring',

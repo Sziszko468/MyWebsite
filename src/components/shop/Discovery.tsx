@@ -14,6 +14,7 @@ import { LocalizedLink } from '../LocalizedLink/LocalizedLink'
 import { Reveal } from '../motion/Reveal'
 import { Section } from '../Section/Section'
 import { SectionHeading } from '../SectionHeading/SectionHeading'
+import { StartingPoints } from '../conversion/Conversion'
 import { CategoryCard } from './CategoryCard'
 import { SearchIcon } from './icons'
 import { shopTone } from './rhythm'
@@ -36,7 +37,7 @@ function hrefOf(entry: SearchEntry): string {
  */
 export function Discovery() {
   const { lang } = useI18n()
-  const { landing } = useShopText()
+  const { landing, solutions } = useShopText()
   const copy = landing.discovery
   const finder = copy.finder
   const { hash } = useLocation()
@@ -166,6 +167,13 @@ export function Discovery() {
             )}
           </>
         )}
+
+        {/* PROMPT 40: the situations a visitor arrives with, each leading to the one page that answers it. */}
+        <div className={styles.points}>
+          <h3 className={styles.pointsTitle}>{solutions.band.title}</h3>
+          <p className={styles.pointsIntro}>{solutions.band.intro}</p>
+          <StartingPoints />
+        </div>
       </Container>
     </Section>
   )

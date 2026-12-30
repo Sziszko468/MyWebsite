@@ -12,7 +12,7 @@ import { DEFAULT_ORDER, hasFilters, readListState, toListQuery, writeListState }
 
 describe('list state in the address', () => {
   it('reads defaults from an empty address', () => {
-    expect(readListState(new URLSearchParams())).toEqual({ q: '', status: '', kind: '', type: '', priority: '', source: '', from: '', to: '', order: DEFAULT_ORDER, page: 1 })
+    expect(readListState(new URLSearchParams())).toEqual({ q: '', status: '', kind: '', type: '', priority: '', source: '', language: '', from: '', to: '', order: DEFAULT_ORDER, page: 1 })
   })
 
   it('refuses what is not a page or a day, and caps the search text', () => {
@@ -47,6 +47,17 @@ describe('list state in the address', () => {
     const now = new URLSearchParams({ status: 'new', order: 'name_asc' })
     expect(writeListState(now, { status: '' }).toString()).toBe('order=name_asc')
     expect(writeListState(now, { order: DEFAULT_ORDER }).toString()).toBe('status=new')
+  })
+
+  it('carries the language of the customer through the address and into the backend query, and leaves no trace when it is empty', () => {
+    const state = readListState(new URLSearchParams({ language: 'nl', status: 'new' }))
+    expect(state.language).toBe('nl')
+    expect(toListQuery(state)).toMatchObject({ language: 'nl', status: 'new' })
+    expect(toListQuery(readListState(new URLSearchParams()))).toMatchObject({ language: undefined })
+    expect(writeListState(new URLSearchParams({ status: 'new', page: '2' }), { language: 'hu' }).toString()).toBe('status=new&language=hu') // a change of filter goes back to the first page
+    expect(writeListState(new URLSearchParams({ language: 'hu' }), { language: '' }).toString()).toBe('')
+    expect(hasFilters(state)).toBe(true)
+    expect(hasFilters(readListState(new URLSearchParams({ language: 'nl' })))).toBe(true)
   })
 
   it('knows whether anything filters the list', () => {
@@ -272,5 +283,28 @@ describe('the project editor helpers', async () => {
     expect(needsOptimizing('image/webp', 90_000, 1200, 800)).toBe(false)
     expect(needsOptimizing('image/jpeg', 90_000, 4000, 3000)).toBe(true)
     expect(needsOptimizing('image/gif', 9_000_000, 4000, 3000)).toBe(false)
+  })
+})
+
+describe('the language status of a record (PROMPT 18)', () => {
+  const fields = [
+    { name: 'title', kind: 'line', max: 100, required: true },
+    { name: 'features', kind: 'list', max: 100 },
+  ] as const
+  const full = { title: 'T', features: 'one\ntwo' }
+
+  it('is complete when every language has what another has', async () => {
+    const { missingByLanguage } = await import('./catalog')
+    expect(missingByLanguage(fields, { hu: full, en: full, nl: full })).toEqual({ hu: 0, en: 0, nl: 0 })
+  })
+
+  it('counts the fields a language lacks, and treats a blank list as empty', async () => {
+    const { missingByLanguage } = await import('./catalog')
+    expect(missingByLanguage(fields, { hu: full, en: { title: 'T', features: '  \n ' }, nl: { title: '', features: '' } })).toEqual({ hu: 0, en: 1, nl: 2 })
+  })
+
+  it('does not count a field that is empty everywhere', async () => {
+    const { missingByLanguage } = await import('./catalog')
+    expect(missingByLanguage(fields, { hu: { title: 'T', features: '' }, en: { title: 'T', features: '' }, nl: { title: 'T', features: '' } })).toEqual({ hu: 0, en: 0, nl: 0 })
   })
 })

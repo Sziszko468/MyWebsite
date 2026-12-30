@@ -31,9 +31,20 @@ const resendEnv = (extra: Record<string, string> = {}) => ({
   ...extra,
 })
 
+/**
+ * Waits until the outbox has nothing left to do: no message is being sent and none is due. One `processDue()` is not always enough for that: a
+ * message queued while its run is going (the alert about a failed one, say) is sent by a run that comes after it.
+ */
 const settle = async () => {
-  await new Promise((resolve) => setImmediate(resolve))
-  await server.app.context.notifier.processDue()
+  const { db, clock, app } = server
+  const busy = () => db.get<{ n: number }>("SELECT COUNT(*) AS n FROM email_deliveries WHERE status = 'sending' OR (status = 'pending' AND next_attempt_at <= ?)", [clock.now().toISOString()])!.n
+  const deadline = Date.now() + 4000
+  for (;;) {
+    await new Promise((resolve) => setImmediate(resolve))
+    await app.context.notifier.processDue()
+    if (busy() === 0) return
+    if (Date.now() > deadline) throw new Error(`the outbox did not become idle: ${busy()} message(s) still being sent or due`)
+  }
 }
 
 beforeEach(async () => {
@@ -291,7 +302,7 @@ describe('the confirmation to the person who wrote', () => {
 
   it('confirms a message once it is on: in the visitor’s language, from the verified sender, answered at the public address', async () => {
     await turnOn()
-    await server.api('/api/contact', { body: contact({ language: 'hu', name: 'Kovács Ánna', subject: 'Új weboldal' }) })
+    const sent = await server.api('/api/contact', { body: contact({ language: 'hu', name: 'Kovács Ánna', subject: 'Új weboldal' }) })
     await settle()
     await settle()
     const [mail] = toVisitor()
@@ -303,7 +314,10 @@ describe('the confirmation to the person who wrote', () => {
     expect(mail.text).toContain('Új weboldal')
     // Nothing of the owner's inbox, no promise of when.
     expect(JSON.stringify(mail)).not.toContain('owner-private@mail.test')
-    expect(mail.text).not.toMatch(/\b(\d+ (óra|nap|hour|day)|24|48|hétköznap|working day)/i)
+    // The reference is random and can start like a number of hours (`C-24…`, `C-48…`), so it is set aside before looking.
+    const { reference } = sent.json.data
+    expect(mail.text).toContain(reference)
+    expect(mail.text.replaceAll(reference, '<reference>')).not.toMatch(/\b(\d+ (óra|nap|hour|day)|24|48|hétköznap|working day)/i)
   })
 
   it('confirms a quote request with what was chosen and no price, no estimate and no promise', async () => {
@@ -312,7 +326,7 @@ describe('the confirmation to the person who wrote', () => {
     await settle()
     await settle()
     const [mail] = toVisitor()
-    expect(mail.subject).toMatch(/^We will review your enquiry soon — CC-\d{4}-\d{6}$/)
+    expect(mail.subject).toMatch(/^We will review your inquiry soon — CC-\d{4}-\d{6}$/)
     expect(mail.text).toContain('Your request has been received and we will review it soon')
     expect(mail.text).toMatch(/Website/)
     expect(mail.text).not.toMatch(/€|EUR|HUF|\bFt\b|price|prijs|ár\b|estimate|\$/i)
@@ -373,6 +387,21 @@ describe('the confirmation to the person who wrote', () => {
     expect(bySubject(/^We hebben/).text).not.toMatch(/dagen|werkdag|binnen twee/i)
   })
 
+  it('delivers every message that arrives while the provider is still answering the first, and the tests’ wait ends only then', async () => {
+    await turnOn()
+    // The answers are held until all three messages are in, so every later run of the outbox is asked for while the first one is still going (the
+    // order in which those runs once overlapped). Over real HTTP, all six messages must have arrived when the wait ends.
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    provider.onSend = () => held
+    for (const index of [1, 2, 3]) await server.api('/api/contact', { body: contact({ subject: `Subject ${index}`, message: `A different message number ${index}, long enough to be a message.` }) })
+    const waited = settle()
+    release()
+    await waited
+    expect(rows().map((row) => row.status)).toEqual(Array(6).fill('accepted'))
+    expect(toVisitor()).toHaveLength(3)
+  })
+
   it('refuses a note that is too long, or not text, and only an administrator may write it', async () => {
     const admin = await server.signIn()
     const put = (body: unknown, who = admin) => server.api('/api/admin/notifications/preferences', { method: 'PUT', headers: { Cookie: who.cookie, 'X-CSRF-Token': who.csrf }, body })
@@ -394,7 +423,7 @@ describe('the confirmation to the person who wrote', () => {
       expect(tags.filter((tag) => /\bsrc=|\bon\w+=|\bhref=|<(link|iframe|script|img|object|embed|form)\b/i.test(tag))).toEqual([])
       expect(mail.html).toContain('&lt;script&gt;')
       expect(mail.html).toContain(`lang="${language}"`)
-      expect(mail.html).toContain('max-width:600px')
+      expect(mail.html).toContain('max-width:620px')
       expect(mail.html).toContain('width=device-width')
       expect(mail.text.length).toBeGreaterThan(100)
       expect(mail.subject).not.toMatch(/[\r\n]/)

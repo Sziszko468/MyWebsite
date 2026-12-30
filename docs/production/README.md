@@ -13,7 +13,7 @@ The overall verdict is in [the final quality report](../release/final-quality-re
 
 ## 1. The shape of a deployment
 
-One Node process (`server/`, Node ≥ 22.18, **no runtime dependencies**) serves the JSON API, the administration at `/admin` and — with `STATIC_DIR=dist` — the built website, all on one origin (no CORS, a `SameSite=Strict` session cookie). SQLite on a persistent disk. TLS and compression are the reverse proxy's job. There is no Dockerfile, no CI workflow and no host-specific file in the repository: the deployment is *a folder, an environment and a process*, described in [backend §9](../backend/README.md#9-deployment).
+One Node process (`server/`, [Node 22.22.0 or newer, below 23](../operations/README.md#node-version), **no runtime dependencies**) serves the JSON API, the administration at `/admin` and — with `STATIC_DIR=dist` — the built website, all on one origin (no CORS, a `SameSite=Strict` session cookie). SQLite on a persistent disk. TLS and compression are the reverse proxy's job. There is no Dockerfile, no CI workflow and no host-specific file in the repository: the deployment is *a folder, an environment and a process*, described in [backend §9](../backend/README.md#9-deployment).
 
 ```
 MSYS_NO_PATHCONV=1 VITE_SITE_URL=https://your-domain VITE_API_URL=/ npm run build   # website + administration + prerendered pages + _headers
@@ -34,7 +34,8 @@ APP_ENV=production APP_SECRET=… DATABASE_PATH=/var/lib/… PUBLIC_URL=https://
 | Dependency vulnerabilities | **Verified** 2026-11-05 | `npm audit`: 0. Six runtime dependencies on the website (React, React DOM, React Router, three, @react-three/fiber, the Archivo font package); none in the server. Re-run before every release: the registry changes. |
 | Secrets in the repository and the bundles | **Verified** 2026-11-05 | Key-pattern scan of `dist/` (none); `.env*` is git-ignored and only `.env.example` is tracked; the server never reads a `.env` file. |
 | Debug mode off in production | **Verified** | There is no debug flag. `APP_ENV=production` refuses an unsafe configuration (`server:cli -- check` exits 78 without an `APP_SECRET`, with a wildcard or `http` origin, the `file` mail provider, clear-text SMTP, an in-memory database); a production-like configuration exits 0. Errors are plain JSON with a request id and no stack (security probe). |
-| CI | **Not implemented** | No workflow file. The commands above are what a pipeline would run (`npm ci && npm test && npm run build && npm run check:seo`). |
+| CI | **Written, not run on GitHub** | `.github/workflows/ci.yml` (PROMPT 18): typecheck, lint, tests, `i18n:check`, `i18n:validate`, build, `check:seo`. It has not run yet: push it and read the first result. |
+| Starting language by country (the edge Worker, `worker/`) | **Verified locally; not on the deployed site** | `wrangler dev` (the real Workers runtime) answered 302 to `/hu/`, `/nl/`, `/en/` for HU, NL and every other or unknown country; a saved choice and a crawler were respected (`tools/e2e/l10n-journey.cjs`, 31/31). After the next deploy check it from a Hungarian and a Dutch connection. See [docs/i18n](../i18n/README.md). |
 
 ### Configuration
 

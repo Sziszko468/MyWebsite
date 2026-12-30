@@ -7,7 +7,8 @@
 // usage: AUDIT_PLAYWRIGHT=... node tools/audit/audit-ai.cjs --base=http://127.0.0.1:8811 --standin=http://127.0.0.1:9911 \
 //          --sizes=320x640,360x740,390x844,430x932,768x1024,1024x768,1366x768,1440x900,1920x1080 [--langs=en,hu,nl] [--themes=dark,light] [--no-axe] [--out=dir]
 //
-// The assistant must be verified and switched on first (node tools/e2e/ai-activate.cjs ...). With --unavailable the script audits ONE
+// The assistant must be verified and switched on first (node tools/e2e/ai-activate.cjs ...). It audits the OLDER short plan form (the tool it plays is
+// createProjectPlan): start the backend with AI_DISCOVERY_ENABLED=false. The guided project discovery (the default) is audited by audit-discovery.cjs. With --unavailable the script audits ONE
 // other state instead: the /control-room page after the required model could not be verified (PROMPT 16.1). It makes the stand-in name
 // another model, sends one message to break the verification, audits the page, and puts the stand-in right again; the assistant stays
 // unverified afterwards (run ai-activate.cjs again before auditing anything else).
@@ -30,6 +31,13 @@ if (OUT) fs.mkdirSync(OUT, { recursive: true })
 const WORDS = {
   open: { hu: 'Control Room AI megnyitása', en: 'Open Control Room AI', nl: 'Control Room AI openen' },
   compose: { hu: 'Üzeneted a Control Room AI-nak', en: 'Your message to Control Room AI', nl: 'Je bericht aan Control Room AI' },
+}
+// The words of the states added in PROMPT 29, per language (a fragment of each sentence in src/content/ai/index.ts).
+const STATES = {
+  truncated: { hu: /hosszkorlátot, és itt megszakadt/, en: /reached its length limit and was cut off here/, nl: /lengtelimiet en is hier afgebroken/ },
+  stopped: { hu: /Leállítottad ezt a választ/, en: /You stopped this answer/, nl: /Je hebt dit antwoord gestopt/ },
+  stop: { hu: 'Leállítás', en: 'Stop', nl: 'Stop' },
+  card: { hu: /bankkártyaszám/, en: /payment card number/, nl: /betaalkaartnummer/ },
 }
 // Long words on purpose: a plan is the visitor's and the model's text, and the layout has to hold whatever they write.
 const PLAN = {
@@ -137,6 +145,25 @@ async function auditUnavailable(browser) {
             await inspect(page, `${tag} page: the send form with its problems shown`)
           } else findings.push({ label: `${tag} page`, issues: ['the send form is missing from a complete plan'] })
           if (phone) await page.locator('#cr-tab-chat').click()
+          // (They come BEFORE the provider failure: the stand-in answers every message of a conversation that still holds a FAIL marker with that failure,
+          // because the provider merges consecutive user messages into one.)
+          // PROMPT 29: the other states a visitor meets. An answer cut off at the output limit says so; a stopped answer says so, calmly;
+          // a message with a card number is refused with a plain sentence. Each in the visitor's language, audited like the others.
+          await box.fill('LENGTH go on please')
+          await box.press('Enter')
+          await page.getByText(STATES.truncated[lang]).first().waitFor({ timeout: 20000 })
+          await inspect(page, `${tag} page: an answer cut off at the output limit`)
+          await box.fill('SLOW tell me a lot')
+          await box.press('Enter')
+          await page.getByRole('button', { name: STATES.stop[lang] }).waitFor({ timeout: 10000 })
+          await page.waitForTimeout(250)
+          await page.getByRole('button', { name: STATES.stop[lang] }).click()
+          await page.getByText(STATES.stopped[lang]).first().waitFor({ timeout: 10000 })
+          await inspect(page, `${tag} page: a stopped answer`)
+          await box.fill('my card is 4242 4242 4242 4242')
+          await box.press('Enter')
+          await page.getByRole('alert').filter({ hasText: STATES.card[lang] }).first().waitFor({ timeout: 20000 })
+          await inspect(page, `${tag} page: a message refused for a card number`)
           await box.fill('FAIL:529 are you there')
           await box.press('Enter')
           await page.getByRole('alert').first().waitFor({ timeout: 20000 })

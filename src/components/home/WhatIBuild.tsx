@@ -6,6 +6,8 @@ import { Reveal } from '../motion/Reveal'
 import { usePointerField } from '../motion/usePointerField'
 import { Section } from '../Section/Section'
 import { SectionHeading } from '../SectionHeading/SectionHeading'
+import { servicePath } from '../../shop/paths'
+import { LocalizedLink } from '../LocalizedLink/LocalizedLink'
 import { BuildArt } from './BuildArt'
 import { homeTone } from './rhythm'
 import styles from './WhatIBuild.module.scss'
@@ -24,8 +26,21 @@ function BuildBlock({ offering, position }: { offering: Offering; position: numb
         <span className={styles.number} aria-hidden="true">
           {String(position + 1).padStart(2, '0')}
         </span>
-        <h3 className={styles.title}>{copy.title}</h3>
+        <h3 className={styles.title}>
+          {offering.service ? (
+            <LocalizedLink to={servicePath(offering.service)} className={styles.blockLink} data-cta="build-service">
+              {copy.title}
+            </LocalizedLink>
+          ) : (
+            copy.title
+          )}
+        </h3>
         <p className={styles.text}>{copy.text}</p>
+        {offering.service && (
+          <p className={styles.cue} aria-hidden="true">
+            {t.home.build.open} →
+          </p>
+        )}
       </div>
     </article>
   )

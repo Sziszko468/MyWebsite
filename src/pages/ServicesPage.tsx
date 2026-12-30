@@ -1,7 +1,9 @@
+import { track } from '../analytics/tracker'
 import { useCatalogGate } from '../content/liveCatalog'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { isPackageId, packages, type PackageId } from '../content/packages'
+import { ConsultationCta } from '../components/consultation/ConsultationCta'
 import { FinalCta } from '../components/home/FinalCta'
 import { ConfigureBand, FaqBand, ProcessBand, SupportBand, WorkBand } from '../components/shop/Bands'
 import { Discovery } from '../components/shop/Discovery'
@@ -27,6 +29,7 @@ function packageFromSearch(search: string): PackageId | null {
  */
 export function ServicesPage() {
   useCatalogGate()
+  useEffect(() => track('shop_opened', {}), [])
   const { landing } = useShopText()
   const { search } = useLocation()
   // The visitor's own choice holds for the address it was made at; a different `?package=` in the address wins again.
@@ -44,6 +47,7 @@ export function ServicesPage() {
       <SupportBand />
       <WorkBand />
       <FaqBand />
+      <ConsultationCta />
       <FinalCta id="start" tone={shopTone('start')} copy={landing.final} action={{ to: SHOP_PATHS.configure }} />
     </>
   )

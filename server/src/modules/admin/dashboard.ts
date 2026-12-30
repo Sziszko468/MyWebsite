@@ -1,6 +1,6 @@
 import type { AppContext, SessionInfo } from '../../context.ts'
 import { addMs, DAY, iso } from '../../lib/time.ts'
-import { requirePermission } from '../auth/permissions.ts'
+import { can, requirePermission } from '../auth/permissions.ts'
 import { countInquiriesSince, inquiryCounts, listInquiries, type InquiryRow } from '../inquiries/repository.ts'
 import { countQuotesSince, listQuotes, quoteCounts, type QuoteRow } from '../quotes/repository.ts'
 import { recentActivity } from '../system/activity.ts'
@@ -43,7 +43,7 @@ function recentlyEdited(app: AppContext, limit: number): RecentItem[] {
 }
 
 export function dashboard(app: AppContext, session: SessionInfo | null) {
-  requirePermission(session, 'requests:read')
+  const who = requirePermission(session, 'requests:read')
   const now = app.clock.now()
   const since7 = iso(addMs(now, -7 * DAY))
   const since30 = iso(addMs(now, -30 * DAY))
@@ -92,7 +92,8 @@ export function dashboard(app: AppContext, session: SessionInfo | null) {
     recentInquiries,
     recentQuotes,
     recentlyEdited: recentlyEdited(app, 5),
-    activity: recentActivity(app, 10),
+    // The Automation Center's audit lines are for those who may open it (`system:read`), not for everyone who reads requests.
+    activity: recentActivity(app, 10, { automationCenter: can(who.role, 'system:read') }),
     email: app.notifier.summary(),
   }
 }

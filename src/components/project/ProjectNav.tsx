@@ -1,6 +1,7 @@
 import { useI18n } from '../../i18n/useI18n'
 import { viewOf, type ProjectCard } from '../../projects/types'
 import { Button } from '../Button/Button'
+import { ConsultationCta } from '../consultation/ConsultationCta'
 import { Container } from '../Container/Container'
 import { LocalizedLink } from '../LocalizedLink/LocalizedLink'
 import { Section } from '../Section/Section'
@@ -47,9 +48,10 @@ export function ProjectNav({ name, neighbours, tone }: { name: string; neighbour
             <Button to="/work" variant="secondary">
               {t.project.backToPortfolio}
             </Button>
-            <Button to="/contact" size="lg" arrow magnetic>
+            <Button to="/contact" size="lg" arrow magnetic data-cta="project-contact">
               {t.hero.ctaSecondary}
             </Button>
+            <ConsultationCta variant="link" />
           </div>
         </nav>
       </Container>

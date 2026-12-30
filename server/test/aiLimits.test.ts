@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -30,6 +30,12 @@ const newSession = async (s: TestServer) => ({ 'X-AI-Session': (await s.api('/ap
 let counter = 0
 const post = (s: TestServer, headers: Record<string, string>, text = 'hello', id = `conv-limit-${String(counter++).padStart(10, '0')}`, signal?: AbortSignal) =>
   s.fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ conversationId: id, trigger: 'submit-user-message', language: 'en', text }), signal })
+/** A request whose answer has been read to the end. Until then the server counts it as still being written, and it allows two of those per session. */
+const answered = async (...args: Parameters<typeof post>) => {
+  const response = await post(...args)
+  await response.text()
+  return response.status
+}
 const requests = (s: TestServer) => s.db.all<{ status: string; actual_cost_usd: number | null; reserved_cost_usd: number; error_code: string | null; cost_source: string | null }>('SELECT * FROM ai_requests ORDER BY rowid')
 const waitFor = async (condition: () => boolean, ms = 3000) => {
   const until = Date.now() + ms
@@ -43,8 +49,8 @@ describe('limits', () => {
   it('limits the requests of one session, and says so with a retry hint', async () => {
     const { s } = await start((n) => say(`answer ${n}`), { AI_MAX_REQUESTS_PER_SESSION: '2' })
     const headers = await newSession(s)
-    expect((await post(s, headers)).status).toBe(200)
-    expect((await post(s, headers)).status).toBe(200)
+    expect(await answered(s, headers)).toBe(200)
+    expect(await answered(s, headers)).toBe(200)
     const refused = await post(s, headers)
     expect(refused.status).toBe(429)
     expect(refused.headers.get('retry-after')).toBeTruthy()
@@ -72,8 +78,8 @@ describe('limits', () => {
   it('limits the daily number of requests, of tokens and of conversations', async () => {
     const a = await start((n) => say(`answer ${n}`), { AI_DAILY_REQUESTS: '2' })
     const headers = await newSession(a.s)
-    await post(a.s, headers)
-    await post(a.s, headers)
+    await answered(a.s, headers)
+    await answered(a.s, headers)
     const refused = await post(a.s, headers)
     expect(refused.status).toBe(503)
     expect(((await refused.json()) as any).error.details.reason).toBe('daily_requests')
@@ -116,22 +122,22 @@ describe('limits', () => {
   })
 
   it('counts a day\'s spending against a month, and a new day starts a new day budget', async () => {
-    const { s } = await start((n) => say(`answer ${n}`, { input: 1_000_000, output: 100_000 }), { AI_DAILY_BUDGET: '0.155', AI_MONTHLY_BUDGET: '0.5' })
+    const { s } = await start((n) => say(`answer ${n}`, { input: 100_000, output: 10_000 }), { AI_DAILY_BUDGET: '0.0155', AI_MONTHLY_BUDGET: '0.05' })
     const headers = await newSession(s)
     const first = await post(s, headers)
     expect(first.status).toBe(200)
     await first.text()
     await waitFor(() => requests(s)[0]?.status === 'completed')
-    // 1M input tokens at $0.10 + 100K output at $0.50 per million = $0.15 spent today.
+    // 100K input tokens at $0.10 + 10K output at $0.50 per million = $0.015 spent today (100K is the last prompt size at the short-prompt rate).
     const used = spent(s.app.context, s.clock.now())
-    expect(used.dayCostUsd).toBeCloseTo(0.15, 6)
+    expect(used.dayCostUsd).toBeCloseTo(0.015, 6)
     expect((await post(s, headers)).status).toBe(503)
     s.clock.advance(86_400_000)
     const next = await post(s, headers)
     expect(next.status).toBe(200)
     await next.text()
     await waitFor(() => requests(s).every((row) => row.status === 'completed'))
-    expect(spent(s.app.context, s.clock.now()).monthCostUsd).toBeCloseTo(0.3, 6)
+    expect(spent(s.app.context, s.clock.now()).monthCostUsd).toBeCloseTo(0.03, 6)
   })
 })
 
@@ -338,7 +344,7 @@ describe('the administration of the assistant', () => {
     expect(summary.overview.topics.find((topic: { topic: string }) => topic.topic === 'packages').n).toBe(1)
     expect(summary.overview.errors[0]).toMatchObject({ code: 'provider_unavailable', n: 1 })
     expect(summary.budget.day.requests).toBe(3)
-    expect(summary.knowledge.sources).toMatchObject({ packages: { published: 4 }, services: { published: 4 }, comparison: { published: true }, fullExperience: { published: true }, developerProfile: { available: true, nameSet: false } })
+    expect(summary.knowledge.sources).toMatchObject({ packages: { published: 4 }, services: { published: 4 }, comparison: { published: true }, fullExperience: { published: true }, developerProfile: { available: true, nameSet: (JSON.parse(readFileSync(new URL('../seed/profile.seed.json', import.meta.url), 'utf8')).name as string | null) !== null } })
     // No conversation text anywhere in what the administration receives.
     expect(JSON.stringify(summary)).not.toMatch(/compare the packages|and again/)
 

@@ -42,10 +42,10 @@ export function ShopHero() {
           </h1>
           <p className={styles.lead}>{hero.lead}</p>
           <div className={styles.actions}>
-            <Button href="#services" size="lg" arrow magnetic>
+            <Button href="#services" size="lg" arrow magnetic data-cta="shop-services">
               {hero.ctaPrimary}
             </Button>
-            <Button to="/contact" size="lg" variant="secondary">
+            <Button to="/contact" size="lg" variant="secondary" data-cta="hero-contact">
               {hero.ctaSecondary}
             </Button>
           </div>

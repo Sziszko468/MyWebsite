@@ -1,18 +1,21 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { Navigate, Outlet, useLocation, useParams } from 'react-router'
 import { AppShell } from '../components/AppShell/AppShell'
+import { Measurement } from '../components/Consent/Measurement'
 import { RouteErrorBoundary } from '../components/ErrorBoundary/RouteErrorBoundary'
 import { ShopFallback } from '../components/shop/ShopFallback'
 import { DEFAULT_LANGUAGE, isLanguage } from '../i18n/config'
 import { I18nProvider } from '../i18n/I18nProvider'
 import { localizedPath, splitLanguage } from '../i18n/paths'
+import { startingLanguage } from '../i18n/preference'
 import { useI18n } from '../i18n/useI18n'
 import { applyHead } from '../seo/apply'
 import { buildHead } from '../seo/head'
 import { PageTransition } from '../motion/PageTransition'
 import { scopeOfPage } from '../motion/config'
 import { ScrollManager } from '../motion/ScrollManager'
-import { isMissingProject, useProjectsVersion } from '../projects/store'
+import { pageKeyOf } from '../motion/navigation'
+import { isMissingProject, isUnavailableIn, useProjectsVersion } from '../projects/store'
 import { labIdOfPage, projectIdOfPage, resolvePage, type PageDef } from './pages'
 
 /**
@@ -73,14 +76,17 @@ export function LanguageLayout() {
   useProjectsVersion()
 
   if (!isLanguage(lang)) {
-    return <Navigate to={`${localizedPath(DEFAULT_LANGUAGE, pathname)}${search}${hash}`} replace />
+    // An address without a language: the visitor's saved language, else English (the edge Worker already did this for the first request).
+    return <Navigate to={`${localizedPath(startingLanguage(), pathname)}${search}${hash}`} replace />
   }
 
-  const { rest } = splitLanguage(pathname)
+  // With or without its final slash an address is one page: a language switch after a direct load must not count as leaving it.
+  const rest = pageKeyOf(splitLanguage(pathname).rest)
   // A project the backend says does not exist is "not found", like any other unknown address (and is not indexed).
   const found = resolvePage(rest)
   const slug = found ? projectIdOfPage(found.id) : null
-  const page = found && slug && slug !== 'preview' && isMissingProject(slug) ? undefined : found
+  // A project the backend says does not exist, or that has nothing to say in this language, is "not found" here (and is not indexed).
+  const page = found && slug && slug !== 'preview' && (isMissingProject(slug) || isUnavailableIn(slug, lang)) ? undefined : found
   const scope = scopeOfPage(page?.id)
 
   if (page && !page.languages.includes(lang)) {
@@ -92,6 +98,7 @@ export function LanguageLayout() {
       <DocumentMeta page={page} />
       <ScrollManager path={rest} hash={hash} />
       <LanguageSwitchCue lang={lang} />
+      <Measurement page={rest} />
       <AppShell immersive={page ? labIdOfPage(page.id) !== null : false} motionScope={scope}>
         {/*
           One boundary for every lazy page, mounted for the whole visit and above the page's own key. The

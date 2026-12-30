@@ -5,6 +5,9 @@ import { ProjectMockup } from '../components/home/ProjectMockup'
 import { Reveal } from '../components/motion/Reveal'
 import { PageHero, HeroLine } from '../components/PageHero/PageHero'
 import { ProjectCard } from '../components/ProjectCard/ProjectCard'
+import { FinalCta } from '../components/home/FinalCta'
+import { LocalizedLink } from '../components/LocalizedLink/LocalizedLink'
+import conversion from '../components/conversion/Conversion.module.scss'
 import { Section } from '../components/Section/Section'
 import { useI18n } from '../i18n/useI18n'
 import { useReducedMotion } from '../components/hero/capabilities'
@@ -112,6 +115,20 @@ export function WorkPage() {
           )}
         </Container>
       </Section>
+
+      {/* PROMPT 40: the portfolio had no way on; a project like these can start from the services, or from a message. */}
+      <FinalCta
+        id="start"
+        tone="dark"
+        copy={{ title: t.cta.similarTitle, text: t.cta.similarText, cta: t.cta.similarServices }}
+        action={{ to: '/services' }}
+        cta="starting-point"
+        more={
+          <LocalizedLink to="/contact" className={conversion.inlineLink} data-cta="next-contact">
+            {t.cta.similarTalk}
+          </LocalizedLink>
+        }
+      />
     </>
   )
 }

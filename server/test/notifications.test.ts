@@ -4,9 +4,9 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import tls from 'node:tls'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SmtpConfig } from '../src/config.ts'
-import { createMailer } from '../src/modules/notifications/mailer.ts'
+import { createMailer, type Mailer } from '../src/modules/notifications/mailer.ts'
 import { assertSingleLine, buildMime, encodeWords, formatAddress, MimeError, splitSender, type MailMessage } from '../src/modules/notifications/mime.ts'
 import { MailError, sendSmtp } from '../src/modules/notifications/smtp.ts'
 import { renderRequestNotification } from '../src/modules/notifications/quoteTemplates.ts'
@@ -170,6 +170,8 @@ interface MockOptions {
   password?: string
   /** Offer STARTTLS (the certificate pair), and refuse AUTH until it has happened. */
   starttls?: { key: string; cert: string }
+  /** Offer STARTTLS, answer it with 220, and then never take part in the handshake. */
+  stallStartTls?: boolean
   /** Speak TLS from the first byte. */
   implicitTls?: { key: string; cert: string }
   /** Replace the reply to a command: `greeting`, `mail`, `rcpt`, `data`, `end`. */
@@ -186,6 +188,8 @@ interface MockServer {
   transcript: string[]
   /** Every message body that reached the end of DATA, with dot-stuffing removed. */
   messages: string[]
+  /** How many connections are open right now. */
+  connections(): number
   close(): Promise<void>
 }
 
@@ -227,10 +231,17 @@ async function mockSmtp(options: MockOptions = {}, port = 0): Promise<MockServer
       const command = line.toUpperCase()
       if (command.startsWith('EHLO')) {
         const extensions = ['250-mock.test', '250-SIZE 10485760']
-        if (options.starttls && !secured) extensions.push('250-STARTTLS')
+        if ((options.starttls || options.stallStartTls) && !secured) extensions.push('250-STARTTLS')
         if (mayAuth) extensions.push(`250-AUTH ${options.auth === 'plain' ? 'PLAIN' : options.auth === 'login' ? 'LOGIN' : 'PLAIN LOGIN'}`)
         extensions.push('250 8BITMIME')
         return extensions.forEach(say)
+      }
+      if (command === 'STARTTLS' && options.stallStartTls) {
+        say('220 2.0.0 Ready to start TLS')
+        // Whatever the client sends from here on is read and ignored, so that its closing the connection is still noticed.
+        socket.removeAllListeners('data')
+        socket.on('data', () => undefined)
+        return
       }
       if (command === 'STARTTLS' && options.starttls) {
         say('220 2.0.0 Ready to start TLS')
@@ -287,7 +298,12 @@ async function mockSmtp(options: MockOptions = {}, port = 0): Promise<MockServer
   const onConnection = (socket: net.Socket) => {
     sockets.add(socket)
     socket.on('close', () => sockets.delete(socket))
-    if (options.silent) return
+    if (options.silent) {
+      // Read and ignore what arrives, so that the client closing the connection is noticed.
+      socket.on('error', () => undefined)
+      socket.resume()
+      return
+    }
     handle(socket, options.implicitTls !== undefined, true)
   }
   const server = options.implicitTls
@@ -298,6 +314,7 @@ async function mockSmtp(options: MockOptions = {}, port = 0): Promise<MockServer
     port: (server.address() as net.AddressInfo).port,
     transcript,
     messages,
+    connections: () => sockets.size,
     close: () =>
       new Promise<void>((resolve) => {
         for (const socket of sockets) socket.destroy()
@@ -441,6 +458,29 @@ describe('the SMTP client', () => {
     expect(error.transient).toBe(false)
     expect(error.message).toMatch(/does not offer STARTTLS/)
     expect(mock.transcript.map((line) => line.split(' ')[0])).toEqual(['EHLO'])
+  })
+
+  it('gives up on a STARTTLS handshake the server never joins, as a temporary failure, and closes the connection', { timeout: 20_000 }, async () => {
+    mock = await mockSmtp({ stallStartTls: true })
+    const send = failure(sendSmtp(smtp(mock.port, { secure: 'starttls', timeoutMs: 2000 }), message()))
+    let deadline: NodeJS.Timeout | undefined
+    const outcome = await Promise.race([send, new Promise<'still waiting'>((resolve) => (deadline = setTimeout(() => resolve('still waiting'), 10_000)))])
+    clearTimeout(deadline)
+    expect(mock.transcript.map((line) => line.split(' ')[0])).toEqual(['EHLO', 'STARTTLS'])
+    if (outcome === 'still waiting') expect.fail('the send was still waiting for the TLS handshake 10 s later, with a 2 s time limit')
+    expect(outcome.transient).toBe(true)
+    expect(outcome.message).toMatch(/TLS handshake in time/)
+    await vi.waitFor(() => expect(mock!.connections()).toBe(0))
+  })
+
+  it('closes the connection when connecting takes too long: here a server that accepts and never starts TLS', { timeout: 20_000 }, async () => {
+    mock = await mockSmtp({ silent: true })
+    const send = failure(sendSmtp(smtp(mock.port, { secure: 'tls', timeoutMs: 2000 }), message()))
+    await vi.waitFor(() => expect(mock!.connections()).toBe(1))
+    const error = await send
+    expect(error.transient).toBe(true)
+    expect(error.message).toMatch(/Connecting to the mail server timed out/)
+    await vi.waitFor(() => expect(mock!.connections()).toBe(0))
   })
 
   itTls('talks TLS from the first byte on the implicit-TLS port, and checks the certificate unless told not to', async () => {
@@ -598,6 +638,91 @@ describe('the outbox', () => {
     expect(overview.json.data.counts.delivered).toBe(0)
     expect(overview.json.data.deliveries.every((d: { status: string }) => d.status !== 'delivered')).toBe(true)
     expect(server.db.get("SELECT COUNT(*) AS n FROM email_deliveries WHERE status = 'delivered' OR delivered_at IS NOT NULL")).toEqual({ n: 0 })
+  })
+})
+
+/** A mailer whose sends stay unanswered until the test answers them. */
+class HeldMailer implements Mailer {
+  readonly name = 'held'
+  readonly unanswered: (() => void)[] = []
+  send(): Promise<{ providerMessageId: string | null }> {
+    return new Promise((resolve) => this.unanswered.push(() => resolve({ providerMessageId: null })))
+  }
+}
+
+describe('the outbox while a message is still being sent', () => {
+  let server: TestServer
+  let mailer: HeldMailer
+  const notifier = () => server.app.context.notifier
+  const statuses = () => server.db.all<{ status: string }>('SELECT status FROM email_deliveries ORDER BY rowid').map((row) => row.status)
+  /** Everything that does not wait for an answer happens now: nothing here touches the network, so one turn of the loop is enough. */
+  const turn = () => new Promise((resolve) => setImmediate(resolve))
+  const answerOne = async () => {
+    mailer.unanswered.shift()!()
+    await turn()
+  }
+
+  // Three messages arrive; the first is being sent, and the runs asked for by the other two are waiting for it.
+  beforeEach(async () => {
+    mailer = new HeldMailer()
+    server = await startServer({ mailer })
+    for (const index of [1, 2, 3]) await server.api('/api/contact', { body: contact({ subject: `Subject ${index}`, message: `A different message number ${index}, long enough to be a message.` }) })
+    await turn()
+    expect(statuses()).toEqual(['sending', 'pending', 'pending'])
+  })
+  afterEach(async () => {
+    while (mailer.unanswered.length > 0) await answerOne()
+    await server.close()
+  })
+
+  it('sends one message at a time, however many runs were asked for in the meantime', async () => {
+    await answerOne()
+    expect(statuses()).toEqual(['accepted', 'sending', 'pending'])
+    expect(mailer.unanswered).toHaveLength(1)
+    await answerOne()
+    expect(statuses()).toEqual(['accepted', 'accepted', 'sending'])
+    expect(mailer.unanswered).toHaveLength(1)
+    await answerOne()
+    expect(statuses()).toEqual(['accepted', 'accepted', 'accepted'])
+  })
+
+  it('answers a later processDue() only when what was being sent before it is finished', async () => {
+    let answered = false
+    void notifier()
+      .processDue()
+      .then(() => (answered = true))
+    await answerOne()
+    expect(answered).toBe(false)
+    await answerOne()
+    expect(answered).toBe(false)
+    await answerOne()
+    expect(answered).toBe(true)
+    expect(statuses()).toEqual(['accepted', 'accepted', 'accepted'])
+  })
+
+  it('stops only when nothing is being sent any more, so that the database can be closed after it', async () => {
+    void notifier().processDue() // one run more than there are messages left, as the timer asks for
+    await answerOne()
+    let stopped = false
+    void notifier()
+      .stop()
+      .then(() => (stopped = true))
+    await turn()
+    expect(stopped).toBe(false)
+    await answerOne()
+    expect(stopped).toBe(false)
+    await answerOne()
+    expect(stopped).toBe(true)
+    expect(statuses()).toEqual(['accepted', 'accepted', 'accepted'])
+  })
+
+  it('goes on with the runs that are waiting when one of them fails', async () => {
+    vi.spyOn(server.db, 'all').mockImplementationOnce(() => {
+      throw new Error('database is locked')
+    }) // the next run's look for what is due
+    await answerOne()
+    expect(server.logs.join('\n')).toContain('outbox run failed')
+    expect(statuses()).toEqual(['accepted', 'sending', 'pending'])
   })
 })
 

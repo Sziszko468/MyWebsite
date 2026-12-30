@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import type { CtaId } from '../../analytics/events'
 import { Button } from '../Button/Button'
 import styles from './StickyCta.module.scss'
 
@@ -17,6 +18,8 @@ interface StickyCtaProps {
   hideOn?: readonly string[]
   /** Hidden from assistive technology's point of view too when false (nothing to ask for yet). */
   disabled?: boolean
+  /** Which call to action this is, for the measurement (analytics/events.ts). */
+  cta?: CtaId
 }
 
 const FOOTER = 'footer'
@@ -30,7 +33,7 @@ const NONE: readonly string[] = []
  * (html[data-sticky-cta] widens the scroll padding), so a focused field is never behind it. Hidden,
  * it is inert, which takes it out of the tab order and the accessibility tree.
  */
-export function StickyCta({ label, action, to, onActivate, after, hideOn = NONE, disabled = false }: StickyCtaProps) {
+export function StickyCta({ label, action, to, onActivate, after, hideOn = NONE, disabled = false, cta }: StickyCtaProps) {
   const [passed, setPassed] = useState(after === undefined)
   const [blocked, setBlocked] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -76,7 +79,7 @@ export function StickyCta({ label, action, to, onActivate, after, hideOn = NONE,
   return (
     <div className={styles.bar} data-bottom-bar data-visible={visible || undefined} inert={!visible}>
       <p className={styles.label}>{label}</p>
-      <Button to={to} size="md" arrow onClick={onActivate}>
+      <Button to={to} size="md" arrow onClick={onActivate} data-cta={cta}>
         {action}
       </Button>
     </div>

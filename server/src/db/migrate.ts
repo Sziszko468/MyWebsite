@@ -94,8 +94,18 @@ export function migrate(db: Database, clock: Clock, directory = MIGRATIONS_DIREC
     // off around the transaction (the pragma does nothing inside one), a foreign-key check before it commits.
     const rebuilds = FOREIGN_KEYS_OFF.test(file.sql)
     if (rebuilds) db.exec('PRAGMA foreign_keys = OFF')
+    let appliedMeanwhile = false
     try {
       db.transaction(() => {
+        // The list of applied migrations was read before this transaction began (BEGIN IMMEDIATE waits for any other writer), so a process that started at the same moment may have applied
+        // this one in between. Then it is done: applying it again would fail on its first CREATE TABLE and the start would report a broken migration that is not broken. The checksum of
+        // what the other process applied must be this file's, as for any applied migration.
+        const meanwhile = db.get<{ checksum: string }>('SELECT checksum FROM schema_migrations WHERE version = ?', [file.version])
+        if (meanwhile) {
+          if (meanwhile.checksum !== file.checksum) throw new Error('another process applied it with different contents')
+          appliedMeanwhile = true
+          return
+        }
         db.exec(file.sql)
         if (rebuilds) {
           const broken = db.all('PRAGMA foreign_key_check')
@@ -108,7 +118,7 @@ export function migrate(db: Database, clock: Clock, directory = MIGRATIONS_DIREC
     } finally {
       if (rebuilds) db.exec('PRAGMA foreign_keys = ON')
     }
-    done.push(file.version)
+    if (!appliedMeanwhile) done.push(file.version)
   }
   return done
 }

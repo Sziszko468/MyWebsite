@@ -42,7 +42,11 @@ export function activityOf(app: AppContext, entityType: 'inquiry' | 'quote_reque
   return [{ at: receivedAt, actor: null, action: 'received', detail: null }, ...rows.map((row) => ({ at: row.created_at, actor: row.actor, action: row.action, detail: parse(row.detail) }))]
 }
 
-export function recentActivity(app: AppContext, limit: number): RecentActivity[] {
+/**
+ * The latest things done anywhere. The Automation Center's lines (every action `automation.*`: who approved what, which run failed) are left out unless the caller says the reader may see them
+ * (`automationCenter`): the feed is shown to everyone who reads requests, and the Automation Center is for those who may read the system.
+ */
+export function recentActivity(app: AppContext, limit: number, options: { automationCenter: boolean } = { automationCenter: false }): RecentActivity[] {
   return app.db
     .all<{ created_at: string; actor: string | null; action: string; entity_type: string; entity_id: string | null; detail: string | null; inquiry_ref: string | null; quote_ref: string | null }>(
       `SELECT a.created_at, u.email AS actor, a.action, a.entity_type, a.entity_id, a.detail, i.reference AS inquiry_ref, q.reference AS quote_ref
@@ -50,8 +54,9 @@ export function recentActivity(app: AppContext, limit: number): RecentActivity[]
        LEFT JOIN admin_users u ON u.id = a.actor_id
        LEFT JOIN inquiries i ON a.entity_type = 'inquiry' AND i.id = a.entity_id
        LEFT JOIN quote_requests q ON a.entity_type = 'quote_request' AND q.id = a.entity_id
+       WHERE (? = 1 OR a.action NOT LIKE 'automation.%')
        ORDER BY a.id DESC LIMIT ?`,
-      [limit],
+      [options.automationCenter ? 1 : 0, limit],
     )
     .map((row) => ({
       at: row.created_at,

@@ -1,4 +1,4 @@
-// Hungarian is the default language and the source of the dictionary shape:
+// Hungarian is the source of the dictionary shape (English is the fallback language of the site, i18n/config.ts):
 // en.ts and nl.ts are typed against it, so a missing or extra key fails the build.
 export const hu = {
   meta: {
@@ -25,6 +25,13 @@ export const hu = {
   },
   cta: {
     startProject: 'Indítsunk projektet',
+    // PROMPT 40: a project page's "this kind of work" strip, the Work page's closing band and the Lab's way to the matching starting point.
+    projectShows: 'Ez a projekt ilyen munkát mutat:',
+    similarTitle: 'Hasonló projekted van?',
+    similarText: 'Nézd meg, melyik szolgáltatás vagy kiindulópont illik hozzá, vagy írj nekem egyből.',
+    similarServices: 'A szolgáltatások',
+    similarTalk: 'Vagy írj nekem',
+    labNext: 'Egyedi digitális élményeket is készítek',
   },
   intro: {
     titleLine1: 'Üdvözlök',
@@ -57,6 +64,8 @@ export const hu = {
     role: 'Weboldalak és webalkalmazások tervezése és fejlesztése.',
     navLabel: 'Lábléc menü',
     pagesHeading: 'Oldalak',
+    commandCenter: 'Irányítóközpont',
+    archive: 'Digitális archívum',
     contactHeading: 'Kapcsolat',
     contactIntro: 'Van egy ötleted vagy kérdésed? Beszéljük meg.',
     contactLink: 'Írj nekem',
@@ -85,7 +94,7 @@ export const hu = {
     priceExact: 'A pontos összeg az ajánlatban szerepel.',
     vat: {
       excluded: '+ ÁFA',
-      included: 'ÁFÁval együtt',
+      included: 'ÁFÁ-val együtt',
       exempt: 'ÁFA-mentes',
     },
   },
@@ -101,7 +110,7 @@ export const hu = {
       clients: {
         label: 'Ügyfelek és vállalkozások',
         title: 'Van egy ötleted? Valósítsuk meg.',
-        text: 'Modern, reszponzív weboldalak és webalkalmazások üzleti célokra, átgondolt tervezéssel és fejlesztéssel.',
+        text: 'Modern, minden eszközön jól működő weboldalak és webalkalmazások üzleti célokra, átgondolt tervezéssel és fejlesztéssel.',
         cta: 'Indítsunk projektet',
       },
     },
@@ -137,10 +146,12 @@ export const hu = {
     },
     build: {
       title: 'Amit építek',
+      // PROMPT 40: a block whose service has a page links to it.
+      open: 'A szolgáltatás oldala',
       items: {
         websites: {
           title: 'Weboldalak',
-          text: 'Reszponzív, modern weboldalak, egyedi vizuális megjelenéssel.',
+          text: 'Minden eszközön jól működő, modern weboldalak, egyedi vizuális megjelenéssel.',
         },
         webapps: {
           title: 'Webalkalmazások',
@@ -167,7 +178,7 @@ export const hu = {
     },
     lab: {
       title: 'A Lab',
-      intro: 'Kísérleti digitális játszótér: öt interaktív WebGL-élmény, a részecskéktől a kromatikus torzításig. Három ízelítő itt, mind az öt a Labban vár.',
+      intro: 'Kísérleti digitális játszótér: hat interaktív WebGL-élmény, a részecskéktől a procedurális objektumokig. Három ízelítő itt, mind a hat a Labban vár.',
       enter: 'Belépés a Labba',
       open: 'Megnyitás',
     },
@@ -354,6 +365,9 @@ export const hu = {
       banner: 'Előnézet: ez a projekt még nem nyilvános (állapot: {state}). Csak te látod, az adminisztrációba bejelentkezve.',
       signIn: 'Az előnézethez jelentkezz be az adminisztrációba.',
       states: { draft: 'piszkozat', published: 'közzétett', archived: 'archivált' },
+      linkBanner: 'Előnézeti link: ez a projekt még nem nyilvános (állapota: {state}). A linkkel bárki megnézheti, amíg a link le nem jár.',
+      languageGap: 'A látogatók ezen a nyelven még nem látják ezt a projektet: itt hiányzik szöveg vagy képleírás.',
+      gone: 'Ez az előnézeti link lejárt, vagy vissza lett vonva.',
     },
     videoLink: 'Videó',
     repoName: 'A tárolóban és a felületen: {name}',
@@ -388,6 +402,7 @@ export const hu = {
       problem: 'Milyen problémát old meg',
       goal: 'A fejlesztés célja',
       role: 'Saját szerepem',
+      services: 'Elvégzett szolgáltatások',
     },
     challenge: {
       problem: 'A probléma',
@@ -458,6 +473,7 @@ export const hu = {
     region: 'Mérés és adatvédelem',
     title: 'Mérhetjük, mi működik az oldalon?',
     text: 'Névtelen eseményeket küldenénk, például hogy melyik oldalt nyitották meg. Nem tartalmaznak személyes adatot, és soha nem küldjük el, amit beírsz egy űrlapba.',
+    textOwn: 'Az oldal saját szerverén számolnánk, mit nyitnak meg a látogatók, és meddig jutnak el: a látogatásodhoz tartozó véletlen azonosítóval, és ha egy kampány linkjéről érkeztél, a kampány nevével. Amit egy űrlapba beírsz, sosem kerül bele.',
     accept: 'Elfogadom',
     decline: 'Nem, köszönöm',
     details: 'Részletek az adatvédelmi tájékoztatóban',

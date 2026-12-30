@@ -25,6 +25,13 @@ export const en: Dictionary = {
   },
   cta: {
     startProject: 'Start a project',
+    // PROMPT 40: a project page's "this kind of work" strip, the Work page's closing band and the Lab's way to the matching starting point.
+    projectShows: 'This project shows work like:',
+    similarTitle: 'Have a project like these?',
+    similarText: 'See which service or starting point fits it, or tell me about it straight away.',
+    similarServices: 'See the services',
+    similarTalk: 'Or just get in touch',
+    labNext: 'I also build custom digital experiences',
   },
   intro: {
     titleLine1: 'Welcome to',
@@ -36,7 +43,7 @@ export const en: Dictionary = {
     ctaTouch: 'Tap to enter',
     hint: 'Move to distort. Click to enter.',
     hintTouch: 'Drag to distort. Tap to enter.',
-    skip: "Don't show this again",
+    skip: "Don’t show this again",
   },
   hero: {
     titleLine1: 'Digital experiences.',
@@ -44,7 +51,7 @@ export const en: Dictionary = {
     description:
       'I design and build websites and web applications where technology, creativity and attention to detail meet.',
     ctaPrimary: 'Explore my work',
-    ctaSecondary: "Let's talk about your project",
+    ctaSecondary: "Let’s talk about your project",
     scrollCue: 'Scroll to explore',
   },
   theme: {
@@ -57,8 +64,10 @@ export const en: Dictionary = {
     role: 'Websites and web applications, designed and built.',
     navLabel: 'Footer navigation',
     pagesHeading: 'Pages',
+    commandCenter: 'Command Center',
+    archive: 'Digital Archive',
     contactHeading: 'Contact',
-    contactIntro: "Have an idea or a question? Let's talk.",
+    contactIntro: "Have an idea or a question? Let’s talk.",
     contactLink: 'Get in touch',
     socialHeading: 'Social profiles',
     legalLabel: 'Legal',
@@ -94,14 +103,14 @@ export const en: Dictionary = {
       title: 'Choose your path',
       career: {
         label: 'Careers & employers',
-        title: "Let's build something worthwhile together.",
+        title: "Let’s build something worthwhile together.",
         text: 'Get to know my projects, my technical background and the way I approach problems.',
         cta: 'View portfolio',
       },
       clients: {
         label: 'Clients & businesses',
-        title: "Got an idea? Let's make it real.",
-        text: 'Modern, responsive websites and web applications for business goals, with thoughtful design and development.',
+        title: "Got an idea? Let’s make it real.",
+        text: 'Modern websites and web applications that work well on every device, for business goals, with thoughtful design and development.',
         cta: 'Start a project',
       },
     },
@@ -137,10 +146,12 @@ export const en: Dictionary = {
     },
     build: {
       title: 'What I build',
+      // PROMPT 40: a block whose service has a page links to it.
+      open: 'See the service',
       items: {
         websites: {
           title: 'Websites',
-          text: 'Responsive, modern websites with a distinctive visual identity.',
+          text: 'Modern websites that work well on every device, with a distinctive visual identity.',
         },
         webapps: {
           title: 'Web Applications',
@@ -152,7 +163,7 @@ export const en: Dictionary = {
         },
         integrations: {
           title: 'Integrations',
-          text: "Connecting APIs and digital services according to the project's actual needs.",
+          text: "Connecting APIs and digital services according to the project’s actual needs.",
         },
       },
     },
@@ -162,12 +173,12 @@ export const en: Dictionary = {
       principles: ['Considered', 'Usable', 'Distinctive'],
       principlesLabel: 'Three words that sum up the aim',
       stackHeading: 'What this site is built with',
-      stackNote: "The tools are taken from this site's own source code.",
+      stackNote: "The tools are taken from this site’s own source code.",
       more: 'More about me',
     },
     lab: {
       title: 'The Lab',
-      intro: 'An experimental digital playground: five interactive WebGL experiences, from particles to chromatic distortion. Three samples here, all five wait in the Lab.',
+      intro: 'An experimental digital playground: six interactive WebGL experiences, from particles to procedural objects. Three samples here, all six wait in the Lab.',
       enter: 'Enter the Lab',
       open: 'Open',
     },
@@ -179,9 +190,9 @@ export const en: Dictionary = {
       cta: 'Request a quote',
     },
     final: {
-      title: "Let's make it real.",
-      text: "Tell me about your idea, and let's see how it can become a working digital experience.",
-      cta: "Let's talk about your project",
+      title: "Let’s make it real.",
+      text: "Tell me about your idea, and let’s see how it can become a working digital experience.",
+      cta: "Let’s talk about your project",
       emailLead: 'Or write directly:',
     },
   },
@@ -255,7 +266,7 @@ export const en: Dictionary = {
         title: 'Good to know',
         items: [
           'Until you send it, your message exists only on this page, in your browser’s memory: I do not save it anywhere. Reloading the page clears it.',
-          'I only need your name and your e-mail address, so that I can reply.',
+          'I only need your name and your email address, so that I can reply.',
         ],
       },
       fields: {
@@ -354,6 +365,9 @@ export const en: Dictionary = {
       banner: 'Preview: this project is not public yet (state: {state}). Only you can see it, signed in to the administration.',
       signIn: 'Sign in to the administration to see the preview.',
       states: { draft: 'draft', published: 'published', archived: 'archived' },
+      linkBanner: 'Preview link: this project is not public yet (state: {state}). Anyone with this link can see it until the link ends.',
+      languageGap: 'Visitors do not see this project in this language yet: text or a picture description is missing here.',
+      gone: 'This preview link has ended or was withdrawn.',
     },
     videoLink: 'Video',
     repoName: 'In the repository and in the interface: {name}',
@@ -388,6 +402,7 @@ export const en: Dictionary = {
       problem: 'The problem it addresses',
       goal: 'The goal of building it',
       role: 'My role',
+      services: 'Services delivered',
     },
     challenge: {
       problem: 'The problem',
@@ -395,7 +410,7 @@ export const en: Dictionary = {
       source: 'Documented in',
     },
     architecture: {
-      label: "The system's layers, top to bottom",
+      label: "The system’s layers, top to bottom",
       connections: 'Connections',
       status: {
         built: 'Works',
@@ -458,6 +473,7 @@ export const en: Dictionary = {
     region: 'Measurement and privacy',
     title: 'May we measure what works on this site?',
     text: 'We would send anonymous events, such as which page was opened. They carry no personal data, and what you type into a form is never sent.',
+    textOwn: 'We would count, on this site’s own server, what is opened and how far visitors get: under a random id for this visit and, if you came through a campaign link, with its name. What you type into a form is never part of it.',
     accept: 'Accept',
     decline: 'No, thanks',
     details: 'Details in the privacy notice',
@@ -466,11 +482,11 @@ export const en: Dictionary = {
   },
   notFound: {
     title: 'Page not found',
-    description: "This address doesn't exist, or the page has moved.",
+    description: "This address doesn’t exist, or the page has moved.",
     suggestions: 'You can carry on from here:',
   },
   errors: {
-    title: "This page didn't load",
+    title: "This page didn’t load",
     text: 'Something went wrong while loading the page. Try again; if that does not help, reload the page.',
     offline: 'You seem to be offline. Check your connection, then try again.',
     outdated: 'The site was updated while this page was open, so this part is not available. Reload the page.',

@@ -25,6 +25,53 @@ export type EmailKind =
   | 'quote_declined'
   | 'quote_declined_admin'
   | 'revision_requested_admin'
+  // PROMPT 21: the customer's receipt for a change request, and the owner's alert when a message to a customer could not be delivered
+  | 'revision_received'
+  | 'delivery_failed_admin'
+  // PROMPT 24: the consultation booking (bookingTemplates.ts)
+  | 'booking_received'
+  | 'booking_confirmed'
+  | 'booking_new_admin'
+  | 'booking_change_received'
+  | 'booking_change_requested_admin'
+  | 'booking_rescheduled'
+  | 'booking_proposal'
+  | 'booking_change_declined'
+  | 'booking_cancelled'
+  | 'booking_cancelled_admin'
+  // PROMPT 25: the client portal (clientTemplates.ts)
+  | 'client_sign_in'
+  | 'client_activate'
+  | 'client_register'
+  | 'client_email_change'
+  | 'client_security_notice'
+  | 'client_project_created'
+  | 'client_project_status'
+  | 'client_document_published'
+  | 'client_deletion_requested_admin'
+  // PROMPT 26: the project work (workTemplates.ts)
+  | 'client_action_assigned'
+  | 'client_action_due_soon'
+  | 'client_action_overdue'
+  | 'client_action_submitted_admin'
+  | 'client_action_reviewed'
+  | 'client_action_changes_requested'
+  | 'client_milestone_completed'
+  // PROMPT 27: feedback and approval (deliverableTemplates.ts)
+  | 'client_deliverable_ready'
+  | 'client_deliverable_new_version'
+  | 'client_deliverable_approval_requested'
+  | 'client_deliverable_reply'
+  | 'deliverable_feedback_admin'
+  | 'deliverable_changes_requested_admin'
+  | 'deliverable_approved_admin'
+  // PROMPT 28: client communication (communicationTemplates.ts)
+  | 'client_message_reply'
+  | 'client_message_announcement'
+  | 'client_message_important'
+  | 'client_conversation_resolved'
+  | 'message_received_admin'
+  | 'resolution_requested_admin'
 
 export interface Rendered {
   subject: string
@@ -136,7 +183,7 @@ const WORDS: Record<Language, Words> = {
     newMessageIntro: 'A visitor sent a message through the contact form.',
     newQuoteIntro: 'A visitor asked for a quote through the request builder.',
     aiPlan: 'Control Room AI: project plan',
-    replyHint: 'Reply to this e-mail to answer the sender directly.',
+    replyHint: 'Reply to this email to answer the sender directly.',
     reference: 'Reference',
     status: 'Status',
     received: 'Received',
@@ -165,12 +212,12 @@ const WORDS: Record<Language, Words> = {
       kind === 'inquiry' ? `The status of your message (reference ${reference}) is now: ${status}.` : `The status of your quote request (reference ${reference}) is now: ${status}.`,
     statusSubject: (kind, reference) => (kind === 'inquiry' ? `Update on your message (${reference})` : `Update on your quote request (${reference})`),
     noteTitle: 'Note',
-    statusFooter: 'If you have any questions, reply to this e-mail.',
+    statusFooter: 'If you have any questions, reply to this email.',
     ownerFooter: 'This notification comes from the website’s contact system.',
     kinds: { job: 'A job opportunity', collaboration: 'Collaboration', project: 'A web development project', other: 'Something else' },
     inquiryStatus: { new: 'Received', in_progress: 'Being handled', waiting_client: 'Waiting for your reply', completed: 'Completed' },
-    quoteStatus: { new: 'Received', under_review: 'Being reviewed', waiting_customer: 'Waiting for your reply', quote_preparation: 'Quotation being prepared', quote_sent: 'Quotation sent', accepted: 'Accepted', declined: 'Declined', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' },
-    objectives: { present: 'Present myself or my business', leads: 'Get enquiries', sell: 'Sell', process: 'Support a process', improve: 'Improve what exists', other: 'Something else' },
+    quoteStatus: { new: 'Received', under_review: 'Being reviewed', waiting_customer: 'Waiting for your reply', quote_preparation: 'Quote being prepared', quote_sent: 'Quote sent', accepted: 'Accepted', declined: 'Declined', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' },
+    objectives: { present: 'Present myself or my business', leads: 'Get inquiries', sell: 'Sell', process: 'Support a process', improve: 'Improve what exists', other: 'Something else' },
     timings: { unsure: 'Not sure yet', asap: 'As soon as possible', weeks: 'Within a few weeks', months: 'Within a few months', flexible: 'Flexible' },
     needs: { website: 'Website', webapp: 'Web application', improve: 'Improve an existing website', ui: 'UI implementation', integrations: 'API and integrations', unsure: 'Not sure yet' },
     languages: { hu: 'Hungarian', en: 'English', nl: 'Dutch' },
@@ -213,7 +260,7 @@ const WORDS: Record<Language, Words> = {
     noteTitle: 'Opmerking',
     statusFooter: 'Heb je vragen, antwoord dan op deze e-mail.',
     ownerFooter: 'Deze melding komt uit het contactsysteem van de website.',
-    kinds: { job: 'Een baan', collaboration: 'Samenwerking', project: 'Een webontwikkelingsproject', other: 'Iets anders' },
+    kinds: { job: 'Een baan', collaboration: 'Samenwerking', project: 'Een project voor webontwikkeling', other: 'Iets anders' },
     inquiryStatus: { new: 'Ontvangen', in_progress: 'In behandeling', waiting_client: 'Wacht op jouw reactie', completed: 'Afgerond' },
     quoteStatus: { new: 'Ontvangen', under_review: 'In beoordeling', waiting_customer: 'Wacht op jouw reactie', quote_preparation: 'Offerte wordt opgesteld', quote_sent: 'Offerte verstuurd', accepted: 'Geaccepteerd', declined: 'Afgewezen', in_progress: 'In uitvoering', completed: 'Afgerond', cancelled: 'Geannuleerd' },
     objectives: { present: 'Mezelf of mijn bedrijf presenteren', leads: 'Aanvragen krijgen', sell: 'Verkopen', process: 'Een proces ondersteunen', improve: 'Verbeteren wat er is', other: 'Iets anders' },
@@ -246,7 +293,7 @@ export interface Cta {
   fallback: string
 }
 
-export function layout(options: { lang: Language; brand: string; title: string; preview: string; intro: string; rows: Row[]; note?: { title: string; text: string }; cta?: Cta; footer: string }): string {
+export function layout(options: { lang: Language; brand: string; title: string; preview: string; intro: string; rows: Row[]; note?: { title: string; text: string }; cta?: Cta; footer: string; /** The small heading above the rows; the default says "request details", a booking says its own. */ detailsLabel?: string }): string {
   const { lang, brand, title, preview, intro, rows, note, cta, footer } = options
   const rowHtml = rows.map(
     (row) => html`<tr>
@@ -255,7 +302,7 @@ export function layout(options: { lang: Language; brand: string; title: string; 
     </tr>`,
   )
   const noteLabel = lang === 'hu' ? 'FONTOS INFORMÁCIÓ' : lang === 'nl' ? 'BELANGRIJKE INFORMATIE' : 'IMPORTANT INFORMATION'
-  const detailsLabel = lang === 'hu' ? 'A MEGKERESÉS RÉSZLETEI' : lang === 'nl' ? 'GEGEVENS VAN JE AANVRAAG' : 'REQUEST DETAILS'
+  const detailsLabel = options.detailsLabel ?? (lang === 'hu' ? 'A MEGKERESÉS RÉSZLETEI' : lang === 'nl' ? 'GEGEVENS VAN JE AANVRAAG' : 'REQUEST DETAILS')
   const noteHtml = note
     ? html`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 0;background:#fff8f0;border:1px solid #f0dfd0"><tr><td width="4" style="background:${RED};font-size:0;line-height:0">&nbsp;</td><td style="padding:17px 18px;color:${INK};font:14px/1.65 Arial,Helvetica,sans-serif;white-space:pre-wrap"><span style="display:block;margin:0 0 7px;color:${RED};font:700 10px/1.4 Arial,Helvetica,sans-serif;letter-spacing:.1em;text-transform:uppercase">${note.title || noteLabel}</span>${note.text}</td></tr></table>`
     : ''
@@ -372,7 +419,8 @@ interface ConfirmWords {
   sentAt: string
 }
 
-const CONFIRM: Record<Language, ConfirmWords> = {
+/** Exported so the language checks (src/i18n/quality/) can read the confirmation e-mails like every other text. */
+export const CONFIRM: Record<Language, ConfirmWords> = {
   hu: {
     inquirySubject: (reference) => `Megkaptuk az üzeneted (${reference})`,
     inquiryTitle: 'Üzeneted megérkezett',
@@ -390,14 +438,14 @@ const CONFIRM: Record<Language, ConfirmWords> = {
   en: {
     inquirySubject: (reference) => `We received your message (${reference})`,
     inquiryTitle: 'Your message has arrived',
-    inquiryBody: 'Thank you for getting in touch! Your message has been received. We will review your enquiry soon.',
+    inquiryBody: 'Thank you for getting in touch! Your message has been received. We will review your inquiry soon.',
     noteTitle: 'Information',
-    ignore: 'If you did not send this message, you can safely ignore this e-mail.',
-    footer: 'This is an automatic confirmation. If you want to add something, reply to this e-mail.',
-    testSubject: 'Test e-mail from the administration',
-    testTitle: 'Test e-mail',
+    ignore: 'If you did not send this message, you can safely ignore this email.',
+    footer: 'This is an automatic confirmation. If you want to add something, reply to this email.',
+    testSubject: 'Test email from the administration',
+    testTitle: 'Test email',
     testBody: 'This test message was started from the administration. If you can read it, the provider accepted it; whether it was delivered can only be confirmed by the provider’s notification (webhook).',
-    testFooter: 'You do not need to reply to this e-mail.',
+    testFooter: 'You do not need to reply to this email.',
     provider: 'Provider',
     sentAt: 'Sent',
   },

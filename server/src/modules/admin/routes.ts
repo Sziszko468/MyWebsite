@@ -1,5 +1,7 @@
+import type { IncomingMessage } from 'node:http'
 import type { AppContext, RequestCtx } from '../../context.ts'
 import { LANGUAGES, redactedConfig } from '../../config.ts'
+import { operationsData } from '../system/operations.ts'
 import { migrationStatus } from '../../db/migrate.ts'
 import { HttpError, notFound, validationFailed } from '../../http/errors.ts'
 import { empty, json, textReply } from '../../http/reply.ts'
@@ -50,9 +52,11 @@ const requestOut = (data: ReturnType<typeof quotes.detailForAdmin>) => {
   return { ...quoteOut(quote), ...around }
 }
 
-function systemData(app: AppContext, who: ReturnType<typeof session>) {
+function systemData(app: AppContext, who: ReturnType<typeof session>, request: IncomingMessage) {
   requirePermission(who, 'system:read')
   return {
+    // The command center's first screen (PROMPT 25): backups, migrations and snapshots, disk, e-mail, the assistant, the network as seen, the deployment.
+    operations: operationsData(app, request),
     config: redactedConfig(app.config),
     migrations: migrationStatus(app.db),
     stats: app.stats,
@@ -185,6 +189,10 @@ export function adminRoutes(_app: AppContext): RouteDef[] {
       await ctx.json()
       return json(quotes.resendConfirmation(ctx.app, ctx.session, ctx.params.id), { status: 202 })
     }),
+    api('POST', '/api/admin/quote-requests/:id/revoke-links', async (ctx) => {
+      await ctx.json()
+      return json(quotes.revokeLinks(ctx.app, ctx.session, ctx.params.id))
+    }),
     api('POST', '/api/admin/quote-requests/:id/quotes', async (ctx) => {
       const body = await ctx.json()
       const draft = quotations.createDraft(ctx.app, ctx.session, ctx.params.id, { from: typeof body.from === 'string' ? body.from : null, reason: body.reason })
@@ -316,7 +324,7 @@ export function adminRoutes(_app: AppContext): RouteDef[] {
     }),
 
     // ---- system (administrators only) ----
-    api('GET', '/api/admin/system', (ctx) => json(systemData(ctx.app, session(ctx)))),
+    api('GET', '/api/admin/system', (ctx) => json(systemData(ctx.app, session(ctx), ctx.req))),
     // The Gmail connection: what is known (no request to Google), and a real check (one request to Google). Status only.
     api('GET', '/api/admin/gmail/status', (ctx) => json(gmail.gmailStatus(ctx.app, ctx.session))),
     api('POST', '/api/admin/gmail/check', async (ctx) => {

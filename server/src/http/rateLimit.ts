@@ -62,10 +62,30 @@ export const LIMITS = {
   /** A new assistant session, and the assistant's reads (the session's conversations, the public configuration). */
   aiSession: { windowMs: HOUR, max: 20 },
   aiRead: { windowMs: MINUTE, max: 120 },
+  /** The project discovery panel's reads and writes (a visitor edits, confirms and regenerates; a script floods). */
+  aiDiscovery: { windowMs: MINUTE, max: 90 },
+  /** The admin assistant's chat (PROMPT 31): a burst limit per client address; the real limit is each administrator's hourly one, counted from the usage ledger. */
+  aiAdmin: { windowMs: MINUTE, max: 20 },
+  /** The business analytics (PROMPT 32): every request runs aggregate queries, so a burst limit of its own. */
+  analytics: { windowMs: MINUTE, max: 60 },
+  /** The website's visit measurement (PROMPT 39): a visit sends a few small batches a minute; a script floods. */
+  events: { windowMs: MINUTE, max: 120 },
+  /** Approving, rejecting and cancelling the assistant's proposed actions (PROMPT 33): a person decides a few a minute; a script does not. */
+  automation: { windowMs: MINUTE, max: 60 },
   /** The customer's pages (a quotation, a request's status) and what they do there. */
   customer: { windowMs: MINUTE, max: 90 },
   /** Answers to a link that does not exist or no longer works are counted separately, against whoever keeps asking: guessing a token costs the guesser. */
   tokenMiss: { windowMs: 15 * MINUTE, max: 20 },
+  /** A consultation booking: a person books once or twice; a script books until it is stopped. */
+  booking: { windowMs: 15 * MINUTE, max: 6 },
+  /** Asking for a sign-in link and opening one: a person asks once or twice; a script asks for every address it knows. */
+  portalAuth: { windowMs: 15 * MINUTE, max: 12 },
+  /** What a signed-in customer does in the portal. */
+  portal: { windowMs: MINUTE, max: 180 },
+  /** Sending a message or starting a conversation (PROMPT 28): a person writes a few lines an hour; a script writes until it is stopped. */
+  messageSend: { windowMs: 10 * MINUTE, max: 40 },
+  /** Searching conversations: a person searches a few times a minute (the search reads every message, so it has its own, tighter limit). */
+  messageSearch: { windowMs: MINUTE, max: 20 },
   /** The e-mail provider's webhook: a handful of events per message, far below this, and a flood of unsigned ones is refused cheaply. */
   webhook: { windowMs: MINUTE, max: 240 },
   /** An administrator's manual Gmail connection check (a real request to Google), counted per administrator. */
@@ -83,7 +103,7 @@ export class Limiters {
   constructor(clock: Clock, enabled: boolean) {
     this.enabled = enabled
     const make = (name: LimitName) => new RateLimiter(clock, LIMITS[name].windowMs, LIMITS[name].max)
-    this.limiters = { global: make('global'), contact: make('contact'), quote: make('quote'), catalog: make('catalog'), login: make('login'), admin: make('admin'), aiSession: make('aiSession'), aiRead: make('aiRead'), customer: make('customer'), tokenMiss: make('tokenMiss'), webhook: make('webhook'), gmailCheck: make('gmailCheck'), gmailSync: make('gmailSync') }
+    this.limiters = { global: make('global'), contact: make('contact'), quote: make('quote'), catalog: make('catalog'), login: make('login'), admin: make('admin'), aiSession: make('aiSession'), aiRead: make('aiRead'), aiDiscovery: make('aiDiscovery'), aiAdmin: make('aiAdmin'), analytics: make('analytics'), events: make('events'), automation: make('automation'), customer: make('customer'), booking: make('booking'), portalAuth: make('portalAuth'), portal: make('portal'), tokenMiss: make('tokenMiss'), webhook: make('webhook'), messageSend: make('messageSend'), messageSearch: make('messageSearch'), gmailCheck: make('gmailCheck'), gmailSync: make('gmailSync') }
   }
 
   /** Counts one request against a limit and throws the 429 when it is over. */

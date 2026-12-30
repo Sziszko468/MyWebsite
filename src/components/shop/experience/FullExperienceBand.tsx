@@ -40,7 +40,7 @@ export function FullExperienceBand() {
               </h2>
               <p className={styles.text}>{offer.teaser.text[lang]}</p>
               <div className={styles.actions}>
-                <Button to={SHOP_PATHS.fullExperienceStart} size="lg" arrow>
+                <Button to={SHOP_PATHS.fullExperienceStart} size="lg" arrow data-cta="full-experience-start">
                   {offer.hero.primaryCta[lang]}
                 </Button>
                 <Button to={`${SHOP_PATHS.fullExperience}#included`} size="lg" variant="secondary">

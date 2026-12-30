@@ -6,6 +6,7 @@ import { conflict, notFound, validationFailed, type FieldErrors } from '../../ht
 import { iso } from '../../lib/time.ts'
 import { cleanLine, isRecord } from '../../lib/text.ts'
 import { requirePermission } from '../auth/permissions.ts'
+import { isEligible } from './demo.ts'
 import { mediaById, mediaUrl, mediaOut, type MediaRow } from '../media/service.ts'
 import { audit } from '../system/audit.ts'
 import { getSetting, setSetting } from '../system/settings.ts'
@@ -16,6 +17,8 @@ import {
   publicProject,
   publishBlockers,
   requireValid,
+  upgradeContent,
+  availableLanguages,
   type PictureOut,
   type ProjectContent,
   type ProjectState,
@@ -53,7 +56,7 @@ export interface Category {
 
 const KEYS = { categories: 'projects.categories', allLanguages: 'projects.publish.all_languages' } as const
 
-const parseContent = (row: ProjectRow): ProjectContent => JSON.parse(row.content_json) as ProjectContent
+const parseContent = (row: ProjectRow): ProjectContent => upgradeContent(JSON.parse(row.content_json))
 const rows = (app: AppContext, where = '', params: Array<string | number> = []): ProjectRow[] =>
   app.db.all<ProjectRow>(`SELECT * FROM projects ${where} ORDER BY position, id`, params)
 
@@ -68,15 +71,29 @@ function find(app: AppContext, id: unknown): ProjectRow {
 // categories and settings
 // ---------------------------------------------------------------------------------------------------------------
 
+/**
+ * The stored categories. What is saved is validated, but it is read back from the database: a record without a text key is left out and a name that is not text reads
+ * as empty, so that one bad record cannot take the public project list down. A name is passed on exactly as stored.
+ */
 export function categories(app: AppContext): Category[] {
   const raw = getSetting(app.db, KEYS.categories)
   if (!raw) return []
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as Category[]) : []
+    parsed = JSON.parse(raw)
   } catch {
     return []
   }
+  if (!Array.isArray(parsed)) return []
+  return parsed.flatMap((item): Category[] => {
+    if (!isRecord(item) || typeof item.key !== 'string') return []
+    const label = emptyTri()
+    for (const language of LANGUAGES) {
+      const value = isRecord(item.label) ? item.label[language] : undefined
+      if (typeof value === 'string') label[language] = value
+    }
+    return [{ key: item.key, label }]
+  })
 }
 
 export const requireAllLanguages = (app: AppContext): boolean => getSetting(app.db, KEYS.allLanguages) !== '0'
@@ -126,8 +143,14 @@ export function saveProjectSettings(app: AppContext, session: SessionInfo | null
 // pictures
 // ---------------------------------------------------------------------------------------------------------------
 
-function mediaIdsOf(content: ProjectContent): number[] {
-  return [...(content.thumbnail ? [content.thumbnail.mediaId] : []), ...content.gallery.map((image) => image.mediaId), ...content.features.flatMap((feature) => (feature.imageMediaId ? [feature.imageMediaId] : []))]
+export function mediaIdsOf(content: ProjectContent): number[] {
+  return [
+    ...(content.thumbnail ? [content.thumbnail.mediaId] : []),
+    ...content.gallery.map((image) => image.mediaId),
+    ...content.features.flatMap((feature) => (feature.imageMediaId ? [feature.imageMediaId] : [])),
+    ...(content.seo?.imageMediaId ? [content.seo.imageMediaId] : []),
+    ...(content.blocks ?? []).flatMap((item) => (item.type === 'image' ? [item.mediaId] : item.type === 'gallery' ? item.images.map((image) => image.mediaId) : [])),
+  ]
 }
 
 function picturesFor(app: AppContext, contents: ProjectContent[]): (id: number) => PictureOut | null {
@@ -136,6 +159,74 @@ function picturesFor(app: AppContext, contents: ProjectContent[]): (id: number) 
     const row = map.get(id)
     return row ? { id: row.id, src: mediaUrl(row), width: row.width, height: row.height } : null
   }
+}
+
+/** One project's row by its id (a number), or "not found". For the modules that work on a project without being the project service. */
+export const projectRow = (app: AppContext, id: number): ProjectRow => find(app, id)
+
+/** A project's row and its document (old documents given their empty new fields), or `null`. */
+export function parseProject(app: AppContext, id: number): { row: ProjectRow; content: ProjectContent } | null {
+  const row = app.db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', [id])
+  return row ? { row, content: parseContent(row) } : null
+}
+
+export const picturesOf = (app: AppContext, content: ProjectContent): ((id: number) => PictureOut | null) => picturesFor(app, [content])
+
+/**
+ * The project pages that exist right now: each published project that has a page of its own, with the languages it can be shown in. What the
+ * page server and the sitemap read, so that an unpublished project is gone from both at once and a language a project lacks has no page.
+ */
+export function livePages(app: AppContext): Map<string, Language[]> {
+  const pages = new Map<string, Language[]>()
+  for (const row of rows(app, "WHERE status = 'published'")) {
+    const content = parseContent(row)
+    if (content.detailPage) pages.set(row.slug, availableLanguages(content))
+  }
+  return pages
+}
+
+/** Which projects use each picture, for the picture library ("used by …"): a project's id, address and title. */
+export function mediaUsers(app: AppContext): Map<number, Array<{ id: number; slug: string; title: Tri }>> {
+  const users = new Map<number, Array<{ id: number; slug: string; title: Tri }>>()
+  for (const row of rows(app)) {
+    const content = parseContent(row)
+    for (const id of new Set(mediaIdsOf(content))) users.set(id, [...(users.get(id) ?? []), { id: row.id, slug: row.slug, title: content.title }])
+  }
+  return users
+}
+
+/**
+ * Points every use of picture `from` at picture `to`, in every project, and says how many projects changed. The caller runs it in the transaction
+ * that makes the new picture, so a project never points at a picture that is not there. A project's `updated_at` moves, so an editor that had it open
+ * is told (409) to reload instead of saving the old picture back.
+ */
+export function repointMedia(app: AppContext, from: number, to: number): number {
+  const now = iso(app.clock.now())
+  let changed = 0
+  for (const row of rows(app)) {
+    const content = parseContent(row)
+    let touched = false
+    const swap = (id: number): number => {
+      if (id === from) {
+        touched = true
+        return to
+      }
+      return id
+    }
+    if (content.thumbnail) content.thumbnail.mediaId = swap(content.thumbnail.mediaId)
+    for (const image of content.gallery) image.mediaId = swap(image.mediaId)
+    for (const feature of content.features) if (feature.imageMediaId) feature.imageMediaId = swap(feature.imageMediaId)
+    if (content.seo.imageMediaId) content.seo.imageMediaId = swap(content.seo.imageMediaId)
+    for (const item of content.blocks) {
+      if (item.type === 'image') item.mediaId = swap(item.mediaId)
+      if (item.type === 'gallery') for (const image of item.images) image.mediaId = swap(image.mediaId)
+    }
+    if (touched) {
+      app.db.run('UPDATE projects SET content_json = ?, updated_at = ? WHERE id = ?', [JSON.stringify(content), now, row.id])
+      changed += 1
+    }
+  }
+  return changed
 }
 
 /** How many project documents use each picture, for the picker ("used 2×") and for the refusal to delete one in use. */
@@ -211,9 +302,12 @@ function adminView(app: AppContext, row: ProjectRow, pictures: (id: number) => P
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     title: content.title,
+    internalTitle: content.internalTitle,
     thumbnail: thumb,
     detailPage: content.detailPage,
     languages: report,
+    /** The languages the website shows this project in (a language not listed shows nothing of it). */
+    available: availableLanguages(content),
     blockers: publishBlockers(content, requireAllLanguages(app)),
   }
 }
@@ -269,6 +363,15 @@ function insert(app: AppContext, input: { slug: string; status: ProjectState; fe
   ).lastInsertRowid
 }
 
+/**
+ * A demo can be switched on only for a project it was made for: the type must suit the project's slug (src/demos/ids.ts has the list the website uses). Called with the
+ * slug the project will have after this save, so a slug change cannot leave a demo on a project it does not suit.
+ */
+function demoSuits(content: ProjectContent, slug: string, errors: FieldErrors): void {
+  const demo = content.demo
+  if (demo.enabled && demo.type !== '' && slug !== '' && !isEligible(demo.type, slug)) errors['content.demo.type'] ??= 'invalid'
+}
+
 export function create(app: AppContext, session: SessionInfo | null, body: Record<string, unknown>) {
   const who = requirePermission(session, 'content:write')
   const errors: FieldErrors = {}
@@ -276,6 +379,7 @@ export function create(app: AppContext, session: SessionInfo | null, body: Recor
   const category = parseCategory(app, body.category, errors)
   const parsed = normalizeContent(body.content ?? {}, existingMedia(app))
   Object.assign(errors, parsed.errors, errors)
+  demoSuits(parsed.content, slug, errors)
   if (slug && app.db.get('SELECT 1 AS x FROM projects WHERE slug = ?', [slug])) errors.slug = 'duplicate'
   if (!parsed.content.title.hu && !parsed.content.title.en && !parsed.content.title.nl) errors['content.title.hu'] = 'required'
   if (Object.keys(errors).length > 0) throw validationFailed(errors)
@@ -300,6 +404,7 @@ export function update(app: AppContext, session: SessionInfo | null, id: unknown
   const category = body.category !== undefined ? parseCategory(app, body.category, errors) : row.category
   const parsed = normalizeContent(body.content ?? parseContent(row), existingMedia(app))
   Object.assign(errors, parsed.errors, errors)
+  demoSuits(parsed.content, slug, errors)
   if (!parsed.content.title.hu && !parsed.content.title.en && !parsed.content.title.nl) errors['content.title.hu'] = 'required'
   // A project that is public stays valid to publish: saving may not strip what publication requires.
   if (row.status === 'published') {
@@ -358,7 +463,10 @@ export function duplicate(app: AppContext, session: SessionInfo | null, id: unkn
   const row = find(app, id)
   let slug = `${row.slug}-copy`.slice(0, 60)
   for (let n = 2; app.db.get('SELECT 1 AS x FROM projects WHERE slug = ?', [slug]); n += 1) slug = `${row.slug}-copy-${n}`.slice(0, 60)
-  const newId = app.db.transaction(() => insert(app, { slug, status: 'draft', featured: false, position: nextPosition(app), category: row.category, content: parseContent(row), publishedAt: null }))
+  // A copy has another slug, so a demo made for the original does not suit it: the copy starts without one.
+  const copied = parseContent(row)
+  copied.demo = { ...copied.demo, enabled: false }
+  const newId = app.db.transaction(() => insert(app, { slug, status: 'draft', featured: false, position: nextPosition(app), category: row.category, content: copied, publishedAt: null }))
   audit(app, who, 'project.duplicate', 'project', newId, { from: row.slug, slug })
   return adminGet(app, session, newId)
 }

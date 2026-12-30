@@ -84,6 +84,24 @@ interface Words {
   revisionTitle: string
   revisionIntro: string
 
+  revisionReceivedSubject: (reference: string) => string
+  revisionReceivedTitle: string
+  revisionReceivedIntro: (name: string) => string
+  revisionReceivedNext: string
+  revisionReceivedFooter: string
+
+  failedSubject: (reference: string) => string
+  failedTitle: string
+  failedIntro: string
+  failedNext: string
+  failedMessage: string
+  failedRecipient: string
+  failedState: string
+  failedReport: string
+  failedAttempts: string
+  failedKinds: Record<string, string>
+  failedStatuses: Record<string, string>
+
   statusFooter: string
 }
 
@@ -99,7 +117,7 @@ const W: Record<Language, Words> = {
     contact: 'Elérhetőség',
     nextStep: 'Következő lépés',
     submitted: 'Beküldve',
-    quotation: 'Árajánlat',
+    quotation: 'Ajánlat',
     project: 'Projekt',
     version: 'Verzió',
     total: 'Összeg',
@@ -111,8 +129,8 @@ const W: Record<Language, Words> = {
     reason: 'Indoklás',
     message: 'Üzenet',
     customer: 'Ügyfél',
-    priceInQuote: 'Az ár az árajánlatban szereplő leírás szerint',
-    openQuote: 'Árajánlat megnyitása',
+    priceInQuote: 'Az ár az ajánlatban szereplő leírás szerint',
+    openQuote: 'Ajánlat megnyitása',
     openStatus: 'Kérésem állapota',
     openAdmin: 'Megnyitás az adminisztrációban',
     fallback: 'Ha a gomb nem nyílik meg, másold be ezt a címet a böngészőbe:',
@@ -121,7 +139,7 @@ const W: Record<Language, Words> = {
     confirmationSubject: (reference) => `Hamarosan áttekintjük a megkeresésedet — ${reference}`,
     confirmationTitle: 'A megkeresésed megérkezett',
     confirmationIntro: (name) => `Szia ${name}! Köszönjük, hogy megkerestél minket. A kérésed sikeresen megérkezett, hamarosan áttekintjük.`,
-    confirmationNext: 'Átnézzük a kérésedet, és ha kell, rákérdezünk a részletekre. Ha árajánlatot készítünk, azt e-mailben küldjük el egy biztonságos linkkel, ahol átnézheted, elfogadhatod vagy elutasíthatod. Ebben a szakaszban nem kérünk fizetést.',
+    confirmationNext: 'Átnézzük a kérésedet, és ha kell, rákérdezünk a részletekre. Ha ajánlatot készítünk, azt e-mailben küldjük el egy biztonságos linkkel, ahol átnézheted, elfogadhatod vagy elutasíthatod. Ebben a szakaszban nem kérünk fizetést.',
     confirmationFooter: 'Ez automatikus visszaigazolás. Ha ki szeretnél egészíteni valamit, válaszolj erre az e-mailre. Ha nem te küldted a kérést, nyugodtan figyelmen kívül hagyhatod.',
 
     newRequestTitle: (reference) => `Új ajánlatkérés ${reference}`,
@@ -129,35 +147,53 @@ const W: Record<Language, Words> = {
     newRequestIntro: 'Új ajánlatkérés érkezett. A válaszod közvetlenül a feladónak megy.',
     ownerFooter: 'Ez az értesítés a weboldal ajánlatkezelő rendszeréből érkezett.',
 
-    sentSubject: (title, reference) => `Árajánlatod: ${title} — ${reference}`,
-    revisedSubject: (title, reference) => `Módosított árajánlat: ${title} — ${reference}`,
-    sentTitle: 'Elkészült az árajánlatod',
-    revisedTitle: 'Módosított árajánlatot küldtünk',
-    sentIntro: (name) => `Szia ${name}! Elkészítettük az árajánlatot a kérésedre. A teljes ajánlat az alábbi biztonságos linken olvasható.`,
+    sentSubject: (title, reference) => `Ajánlatod: ${title} — ${reference}`,
+    revisedSubject: (title, reference) => `Módosított ajánlat: ${title} — ${reference}`,
+    sentTitle: 'Elkészült az ajánlatod',
+    revisedTitle: 'Módosított ajánlatot küldtünk',
+    sentIntro: (name) => `Szia ${name}! Elkészítettük az ajánlatot a kérésedre. A teljes ajánlat az alábbi biztonságos linken olvasható.`,
     revisedIntro: (name) => `Szia ${name}! A korábbi ajánlatot módosítottuk, és az új verziót küldjük. A korábbi verzió linkje már nem használható; kérjük, ezt a legfrissebbet nézd át.`,
     sentSteps: 'A linken végignézheted a teljes ajánlatot és a feltételeket. Ott elfogadhatod, elutasíthatod, vagy kérhetsz pontosítást, illetve módosítást. A link megnyitása vagy az e-mail elolvasása önmagában nem jelent elfogadást.',
     sentFooter: 'Ez az e-mail egy biztonságos, személyes linket tartalmaz: ne oszd meg másokkal. Kérdés esetén válaszolj erre az e-mailre.',
 
-    acceptedSubject: (reference) => `Elfogadtad az árajánlatot — ${reference}`,
+    acceptedSubject: (reference) => `Elfogadtad az ajánlatot — ${reference}`,
     acceptedTitle: 'Az elfogadásodat rögzítettük',
-    acceptedIntro: (name) => `Szia ${name}! Rögzítettük, hogy elfogadtad az alábbi árajánlatot.`,
+    acceptedIntro: (name) => `Szia ${name}! Rögzítettük, hogy elfogadtad az alábbi ajánlatot.`,
     acceptedNext: 'Hamarosan felvesszük veled a kapcsolatot a projekt indításának részleteivel. Az elfogadás nem számla, és ezen az oldalon keresztül nem kértünk, és nem is kaptunk fizetést.',
-    acceptedFooter: 'Ezt az e-mailt azért kaptad, mert elfogadtál egy árajánlatot. Ha nem te voltál, válaszolj erre az e-mailre.',
-    acceptedAdminSubject: (reference) => `Árajánlat elfogadva: ${reference}`,
-    acceptedAdminTitle: 'Az ügyfél elfogadta az árajánlatot',
+    acceptedFooter: 'Ezt az e-mailt azért kaptad, mert elfogadtál egy ajánlatot. Ha nem te voltál, válaszolj erre az e-mailre.',
+    acceptedAdminSubject: (reference) => `Ajánlat elfogadva: ${reference}`,
+    acceptedAdminTitle: 'Az ügyfél elfogadta az ajánlatot',
     acceptedAdminIntro: 'Az ügyfél a biztonságos oldalon elfogadta az ajánlatot. A kérés állapota Elfogadva; a projekt indítása külön lépés.',
 
-    declinedSubject: (reference) => `Visszaigazolás: elutasítottad az árajánlatot — ${reference}`,
+    declinedSubject: (reference) => `Visszaigazolás: elutasítottad az ajánlatot — ${reference}`,
     declinedTitle: 'Az elutasítást rögzítettük',
-    declinedIntro: (name) => `Szia ${name}! Rögzítettük, hogy elutasítottad az alábbi árajánlatot. Köszönjük, hogy átnézted.`,
+    declinedIntro: (name) => `Szia ${name}! Rögzítettük, hogy elutasítottad az alábbi ajánlatot. Köszönjük, hogy átnézted.`,
     declinedFooter: 'Ha meggondolod magad, vagy más ajánlatra van szükséged, válaszolj erre az e-mailre.',
-    declinedAdminSubject: (reference) => `Árajánlat elutasítva: ${reference}`,
-    declinedAdminTitle: 'Az ügyfél elutasította az árajánlatot',
+    declinedAdminSubject: (reference) => `Ajánlat elutasítva: ${reference}`,
+    declinedAdminTitle: 'Az ügyfél elutasította az ajánlatot',
     declinedAdminIntro: 'Az ügyfél a biztonságos oldalon elutasította az ajánlatot.',
 
     revisionSubject: (reference) => `Pontosítást vagy módosítást kért az ügyfél: ${reference}`,
     revisionTitle: 'Az ügyfél pontosítást vagy módosítást kért',
-    revisionIntro: 'Az ügyfél az árajánlat oldalán üzenetet küldött. Az ajánlat nem változott magától; új verziót te készíthetsz.',
+    revisionIntro: 'Az ügyfél az ajánlat oldalán üzenetet küldött. Az ajánlat nem változott magától; új verziót te készíthetsz.',
+
+    revisionReceivedSubject: (reference) => `Megkaptuk a módosítási kérésedet — ${reference}`,
+    revisionReceivedTitle: 'Megkaptuk az üzenetedet',
+    revisionReceivedIntro: (name) => `Szia ${name}! Megkaptuk az üzenetedet az alábbi ajánlattal kapcsolatban. Átnézzük, és válaszolunk, vagy új verziót küldünk.`,
+    revisionReceivedNext: 'Az üzeneted nem változtatta meg az ajánlatot, és nem jelent sem elfogadást, sem elutasítást. Ha új verziót készítünk, azt új, biztonságos linkkel küldjük, és a korábbi verzió linkje ekkor megszűnik.',
+    revisionReceivedFooter: 'Ha ki szeretnél egészíteni valamit, válaszolj erre az e-mailre. Ha nem te küldted az üzenetet, nyugodtan figyelmen kívül hagyhatod.',
+
+    failedSubject: (reference) => `Kézbesítési probléma egy ügyfélnek küldött e-maillel — ${reference}`,
+    failedTitle: 'Kézbesítési probléma egy ügyfélnek küldött üzenettel',
+    failedIntro: 'Egy ügyfélnek szánt üzenet kézbesítése problémába ütközött. Az alábbi állapot az e-mail-szolgáltató jelentése.',
+    failedNext: 'Nyisd meg a kérést az adminisztrációban, ellenőrizd a címzett címét, és küldd el újra az üzenetet. A kérés, az ajánlat és a naplója változatlan, semmi nem veszett el.',
+    failedMessage: 'Üzenet',
+    failedRecipient: 'Címzett',
+    failedState: 'Állapot',
+    failedReport: 'A szolgáltató jelentése',
+    failedAttempts: 'Kísérletek',
+    failedKinds: { quote_confirmation: 'A megkeresés visszaigazolása', quote_status: 'Állapotváltozás értesítése', quote_sent: 'Az ajánlat', quote_revised: 'A módosított ajánlat', quote_accepted: 'Az elfogadás visszaigazolása', quote_declined: 'Az elutasítás visszaigazolása', revision_received: 'A módosítási kérés visszaigazolása' },
+    failedStatuses: { failed: 'Sikertelen', bounced: 'Visszapattant', complained: 'Kéretlen levélnek jelölve' },
 
     statusFooter: 'Ha kérdésed van, válaszolj erre az e-mailre.',
   },
@@ -172,7 +208,7 @@ const W: Record<Language, Words> = {
     contact: 'Contact',
     nextStep: 'What happens next',
     submitted: 'Submitted',
-    quotation: 'Quotation',
+    quotation: 'Quote',
     project: 'Project',
     version: 'Version',
     total: 'Total',
@@ -184,55 +220,73 @@ const W: Record<Language, Words> = {
     reason: 'Reason',
     message: 'Message',
     customer: 'Customer',
-    priceInQuote: 'Price as described in the quotation',
-    openQuote: 'Open the quotation',
+    priceInQuote: 'Price as described in the quote',
+    openQuote: 'Open the quote',
     openStatus: 'See my request',
     openAdmin: 'Open in the administration',
     fallback: 'If the button does not open, copy this address into your browser:',
     noteTitle: 'Information',
 
-    confirmationSubject: (reference) => `We will review your enquiry soon — ${reference}`,
+    confirmationSubject: (reference) => `We will review your inquiry soon — ${reference}`,
     confirmationTitle: 'Your request has arrived',
     confirmationIntro: (name) => `Hello ${name}, thank you for getting in touch. Your request has been received and we will review it soon.`,
-    confirmationNext: 'We will look through your request and, if needed, ask for details. If we prepare a quotation, we will e-mail it with a secure link where you can review, accept or decline it. No payment is requested at this stage.',
-    confirmationFooter: 'This is an automatic confirmation. If you want to add something, reply to this e-mail. If you did not send this request, you can safely ignore it.',
+    confirmationNext: 'We will look through your request and, if needed, ask for details. If we prepare a quote, we will email it with a secure link where you can review, accept or decline it. No payment is requested at this stage.',
+    confirmationFooter: 'This is an automatic confirmation. If you want to add something, reply to this email. If you did not send this request, you can safely ignore it.',
 
     newRequestTitle: (reference) => `New quote request ${reference}`,
     newRequestSubject: (reference, name) => `New quote request (${reference}): ${name}`,
-    newRequestIntro: 'A new quote request has arrived. Reply to this e-mail to answer the sender directly.',
-    ownerFooter: 'This notification comes from the website’s quotation system.',
+    newRequestIntro: 'A new quote request has arrived. Reply to this email to answer the sender directly.',
+    ownerFooter: 'This notification comes from the website’s quote system.',
 
-    sentSubject: (title, reference) => `Your quotation: ${title} — ${reference}`,
-    revisedSubject: (title, reference) => `Revised quotation: ${title} — ${reference}`,
-    sentTitle: 'Your quotation is ready',
-    revisedTitle: 'We sent a revised quotation',
-    sentIntro: (name) => `Hello ${name}, we have prepared a quotation for your request. The full offer is on the secure page behind the button below.`,
-    revisedIntro: (name) => `Hello ${name}, we changed the earlier offer and are sending the new version. The link of the earlier version no longer works; please review this latest one.`,
-    sentSteps: 'On that page you can read the whole offer and its terms, then accept it, decline it, or ask for clarification or a change. Opening the link or reading this e-mail is not an acceptance.',
-    sentFooter: 'This e-mail contains a personal, secure link: please do not share it. If you have a question, reply to this e-mail.',
+    sentSubject: (title, reference) => `Your quote: ${title} — ${reference}`,
+    revisedSubject: (title, reference) => `Revised quote: ${title} — ${reference}`,
+    sentTitle: 'Your quote is ready',
+    revisedTitle: 'We sent a revised quote',
+    sentIntro: (name) => `Hello ${name}, we have prepared a quote for your request. The full quote is on the secure page behind the button below.`,
+    revisedIntro: (name) => `Hello ${name}, we changed the earlier quote and are sending the new version. The link of the earlier version no longer works; please review this latest one.`,
+    sentSteps: 'On that page you can read the whole quote and its terms, then accept it, decline it, or ask for clarification or a change. Opening the link or reading this email is not an acceptance.',
+    sentFooter: 'This email contains a personal, secure link: please do not share it. If you have a question, reply to this email.',
 
-    acceptedSubject: (reference) => `You accepted the quotation — ${reference}`,
+    acceptedSubject: (reference) => `You accepted the quote — ${reference}`,
     acceptedTitle: 'We have recorded your acceptance',
-    acceptedIntro: (name) => `Hello ${name}, we have recorded that you accepted the quotation below.`,
+    acceptedIntro: (name) => `Hello ${name}, we have recorded that you accepted the quote below.`,
     acceptedNext: 'We will contact you soon about how the project starts. Accepting is not an invoice, and no payment has been requested or received through this website.',
-    acceptedFooter: 'You are receiving this because you accepted a quotation. If that was not you, reply to this e-mail.',
-    acceptedAdminSubject: (reference) => `Quotation accepted: ${reference}`,
-    acceptedAdminTitle: 'The customer accepted the quotation',
-    acceptedAdminIntro: 'The customer accepted the offer on the secure page. The request is now Accepted; starting the project is a separate step.',
+    acceptedFooter: 'You are receiving this because you accepted a quote. If that was not you, reply to this email.',
+    acceptedAdminSubject: (reference) => `Quote accepted: ${reference}`,
+    acceptedAdminTitle: 'The customer accepted the quote',
+    acceptedAdminIntro: 'The customer accepted the quote on the secure page. The request is now Accepted; starting the project is a separate step.',
 
-    declinedSubject: (reference) => `Confirmation: you declined the quotation — ${reference}`,
+    declinedSubject: (reference) => `Confirmation: you declined the quote — ${reference}`,
     declinedTitle: 'We have recorded your decision',
-    declinedIntro: (name) => `Hello ${name}, we have recorded that you declined the quotation below. Thank you for looking at it.`,
-    declinedFooter: 'If you change your mind, or need a different offer, reply to this e-mail.',
-    declinedAdminSubject: (reference) => `Quotation declined: ${reference}`,
-    declinedAdminTitle: 'The customer declined the quotation',
-    declinedAdminIntro: 'The customer declined the offer on the secure page.',
+    declinedIntro: (name) => `Hello ${name}, we have recorded that you declined the quote below. Thank you for looking at it.`,
+    declinedFooter: 'If you change your mind, or need a different quote, reply to this email.',
+    declinedAdminSubject: (reference) => `Quote declined: ${reference}`,
+    declinedAdminTitle: 'The customer declined the quote',
+    declinedAdminIntro: 'The customer declined the quote on the secure page.',
 
     revisionSubject: (reference) => `The customer asked for clarification or a change: ${reference}`,
     revisionTitle: 'The customer asked for clarification or a change',
-    revisionIntro: 'The customer sent a message from the quotation page. The offer did not change by itself; you can prepare a new version.',
+    revisionIntro: 'The customer sent a message from the quote page. The quote did not change by itself; you can prepare a new version.',
 
-    statusFooter: 'If you have any questions, reply to this e-mail.',
+    revisionReceivedSubject: (reference) => `We received your request for a change — ${reference}`,
+    revisionReceivedTitle: 'We received your message',
+    revisionReceivedIntro: (name) => `Hello ${name}, we received your message about the quote below. We will look at it and either reply or send a new version.`,
+    revisionReceivedNext: 'Your message did not change the quote, and it is neither an acceptance nor a decline. If we prepare a new version we will send it with a new secure link, and the link of the earlier version will stop working.',
+    revisionReceivedFooter: 'If you want to add something, reply to this email. If you did not send this message, you can safely ignore it.',
+
+    failedSubject: (reference) => `Delivery problem with an email to a customer — ${reference}`,
+    failedTitle: 'A message to a customer has a delivery problem',
+    failedIntro: 'Delivery of a message addressed to a customer ran into a problem. The state below is what the email provider reported.',
+    failedNext: 'Open the request in the administration, check the recipient’s address and send the message again. The request, the quote and its history are unchanged; nothing was lost.',
+    failedMessage: 'Message',
+    failedRecipient: 'Recipient',
+    failedState: 'Status',
+    failedReport: 'Provider report',
+    failedAttempts: 'Attempts',
+    failedKinds: { quote_confirmation: 'Confirmation of the request', quote_status: 'Status update', quote_sent: 'The quote', quote_revised: 'The revised quote', quote_accepted: 'Confirmation of the acceptance', quote_declined: 'Confirmation of the decline', revision_received: 'Receipt for the change request' },
+    failedStatuses: { failed: 'Failed', bounced: 'Bounced', complained: 'Marked as spam' },
+
+    statusFooter: 'If you have any questions, reply to this email.',
   },
   nl: {
     types: { standard_inquiry: 'Standaard dienstaanvraag', package_quote: 'Offerteaanvraag op basis van een pakket', custom_service: 'Dienst op maat', full_experience: 'FULL EXPERIENCE-project', custom_application: 'Applicatie op maat', custom_website: 'Website op maat', ai_project: 'Projectaanvraag via AI-assistent', general_business: 'Algemene zakelijke aanvraag' },
@@ -279,9 +333,9 @@ const W: Record<Language, Words> = {
     revisedSubject: (title, reference) => `Herziene offerte: ${title} — ${reference}`,
     sentTitle: 'Je offerte staat klaar',
     revisedTitle: 'We sturen een herziene offerte',
-    sentIntro: (name) => `Hallo ${name}, we hebben een offerte voor je aanvraag opgesteld. Het volledige voorstel staat op de beveiligde pagina achter de knop hieronder.`,
-    revisedIntro: (name) => `Hallo ${name}, we hebben het eerdere voorstel aangepast en sturen de nieuwe versie. De link van de vorige versie werkt niet meer; bekijk dus deze laatste.`,
-    sentSteps: 'Op die pagina lees je het hele voorstel met de voorwaarden. Je kunt het accepteren, afwijzen, of om toelichting of een wijziging vragen. Het openen van de link of het lezen van deze e-mail is geen acceptatie.',
+    sentIntro: (name) => `Hallo ${name}, we hebben een offerte voor je aanvraag opgesteld. De volledige offerte staat op de beveiligde pagina achter de knop hieronder.`,
+    revisedIntro: (name) => `Hallo ${name}, we hebben de eerdere offerte aangepast en sturen de nieuwe versie. De link van de vorige versie werkt niet meer; bekijk dus deze laatste.`,
+    sentSteps: 'Op die pagina lees je de hele offerte met de voorwaarden. Je kunt de offerte accepteren, afwijzen, of om toelichting of een wijziging vragen. Het openen van de link of het lezen van deze e-mail is geen acceptatie.',
     sentFooter: 'Deze e-mail bevat een persoonlijke, beveiligde link: deel hem niet met anderen. Heb je een vraag, antwoord dan op deze e-mail.',
 
     acceptedSubject: (reference) => `Je hebt de offerte geaccepteerd — ${reference}`,
@@ -291,19 +345,37 @@ const W: Record<Language, Words> = {
     acceptedFooter: 'Je ontvangt dit omdat je een offerte hebt geaccepteerd. Was jij dat niet, antwoord dan op deze e-mail.',
     acceptedAdminSubject: (reference) => `Offerte geaccepteerd: ${reference}`,
     acceptedAdminTitle: 'De klant heeft de offerte geaccepteerd',
-    acceptedAdminIntro: 'De klant heeft het voorstel op de beveiligde pagina geaccepteerd. De aanvraag staat nu op Geaccepteerd; het starten van het project is een aparte stap.',
+    acceptedAdminIntro: 'De klant heeft de offerte op de beveiligde pagina geaccepteerd. De aanvraag staat nu op Geaccepteerd; het starten van het project is een aparte stap.',
 
     declinedSubject: (reference) => `Bevestiging: je hebt de offerte afgewezen — ${reference}`,
     declinedTitle: 'We hebben je beslissing vastgelegd',
     declinedIntro: (name) => `Hallo ${name}, we hebben vastgelegd dat je de onderstaande offerte hebt afgewezen. Bedankt voor het bekijken.`,
-    declinedFooter: 'Bedenk je je, of heb je een ander voorstel nodig, antwoord dan op deze e-mail.',
+    declinedFooter: 'Bedenk je je, of heb je een andere offerte nodig, antwoord dan op deze e-mail.',
     declinedAdminSubject: (reference) => `Offerte afgewezen: ${reference}`,
     declinedAdminTitle: 'De klant heeft de offerte afgewezen',
-    declinedAdminIntro: 'De klant heeft het voorstel op de beveiligde pagina afgewezen.',
+    declinedAdminIntro: 'De klant heeft de offerte op de beveiligde pagina afgewezen.',
 
     revisionSubject: (reference) => `De klant vraagt om toelichting of een wijziging: ${reference}`,
     revisionTitle: 'De klant vraagt om toelichting of een wijziging',
-    revisionIntro: 'De klant heeft een bericht gestuurd vanaf de offertepagina. Het voorstel is niet vanzelf veranderd; je kunt een nieuwe versie maken.',
+    revisionIntro: 'De klant heeft een bericht gestuurd vanaf de offertepagina. De offerte is niet vanzelf veranderd; je kunt een nieuwe versie maken.',
+
+    revisionReceivedSubject: (reference) => `We hebben je verzoek om een wijziging ontvangen — ${reference}`,
+    revisionReceivedTitle: 'We hebben je bericht ontvangen',
+    revisionReceivedIntro: (name) => `Hallo ${name}, we hebben je bericht over de onderstaande offerte ontvangen. We bekijken het en antwoorden, of we sturen een nieuwe versie.`,
+    revisionReceivedNext: 'Je bericht heeft de offerte niet veranderd en is geen acceptatie of afwijzing. Maken we een nieuwe versie, dan sturen we die met een nieuwe beveiligde link; de link van de eerdere versie werkt dan niet meer.',
+    revisionReceivedFooter: 'Wil je iets toevoegen, antwoord dan op deze e-mail. Heb je dit bericht niet zelf verstuurd, dan kun je het gerust negeren.',
+
+    failedSubject: (reference) => `Probleem met de bezorging van een e-mail aan een klant — ${reference}`,
+    failedTitle: 'Probleem met de bezorging van een bericht aan een klant',
+    failedIntro: 'Bij het bezorgen van een bericht aan een klant is een probleem opgetreden. De onderstaande status is wat de e-mailprovider meldde.',
+    failedNext: 'Open de aanvraag in het beheer, controleer het adres van de ontvanger en verstuur het bericht opnieuw. De aanvraag, de offerte en de geschiedenis zijn ongewijzigd; er is niets verloren gegaan.',
+    failedMessage: 'Bericht',
+    failedRecipient: 'Ontvanger',
+    failedState: 'Status',
+    failedReport: 'Melding van de provider',
+    failedAttempts: 'Pogingen',
+    failedKinds: { quote_confirmation: 'Bevestiging van de aanvraag', quote_status: 'Statusbericht', quote_sent: 'De offerte', quote_revised: 'De herziene offerte', quote_accepted: 'Bevestiging van de acceptatie', quote_declined: 'Bevestiging van de afwijzing', revision_received: 'Ontvangstbevestiging van het wijzigingsverzoek' },
+    failedStatuses: { failed: 'Mislukt', bounced: 'Niet bezorgd', complained: 'Als spam gemarkeerd' },
 
     statusFooter: 'Heb je vragen, antwoord dan op deze e-mail.',
   },
@@ -469,4 +541,38 @@ export function renderRevisionRequested(quote: QuoteMail, message: string, at: s
   const rows: Row[] = [...quoteRows(quote, lang), { label: q.customer, value: quote.customerName }, { label: q.submitted, value: dateText(at, lang) }, { label: q.message, value: message }]
   const parts = { brand, title: q.revisionTitle, intro: q.revisionIntro, rows, cta: adminUrl ? { label: q.openAdmin, url: adminUrl, fallback: q.fallback } : undefined, footer: q.ownerFooter }
   return { subject: q.revisionSubject(quote.requestReference), preview: oneLine(message, 100), text: plain(parts), html: layout({ lang, preview: oneLine(message, 100), ...parts }) }
+}
+
+/** The customer's receipt for a request for a change or a clarification: what they wrote, that nothing was accepted or declined, and what happens next. */
+export function renderRevisionReceived(quote: QuoteMail, message: string, at: string, lang: Language, brand: string, url: string | null): Rendered {
+  const q = W[lang]
+  const rows: Row[] = [...quoteRows(quote, lang), { label: q.submitted, value: dateText(at, lang) }, { label: q.message, value: message }]
+  const parts = { brand, title: q.revisionReceivedTitle, intro: q.revisionReceivedIntro(oneLine(quote.customerName, 60)), rows, note: { title: q.nextStep, text: q.revisionReceivedNext }, cta: url ? { label: q.openQuote, url, fallback: q.fallback } : undefined, footer: q.revisionReceivedFooter }
+  return { subject: q.revisionReceivedSubject(quote.requestReference), preview: q.revisionReceivedTitle, text: plain(parts), html: layout({ lang, preview: q.revisionReceivedTitle, ...parts }) }
+}
+
+/** What the owner is told when a message to a customer could not be delivered: which message, to whom, what the provider said, and what to do. */
+export interface DeliveryFailureMail {
+  kind: string
+  requestReference: string
+  recipient: string
+  status: string
+  /** The provider's report as stored (addresses and long tokens are already masked). */
+  reason: string | null
+  attempts: number
+}
+
+export function renderDeliveryFailed(mail: DeliveryFailureMail, lang: Language, brand: string, adminUrl: string | null): Rendered {
+  const q = W[lang]
+  const w = emailWords(lang)
+  const rows: Row[] = [
+    { label: w.reference, value: mail.requestReference },
+    { label: q.failedMessage, value: q.failedKinds[mail.kind] ?? mail.kind },
+    { label: q.failedRecipient, value: mail.recipient },
+    { label: q.failedState, value: q.failedStatuses[mail.status] ?? mail.status },
+    ...(mail.reason ? [{ label: q.failedReport, value: cut(mail.reason, 300) }] : []),
+    { label: q.failedAttempts, value: String(mail.attempts) },
+  ]
+  const parts = { brand, title: q.failedTitle, intro: q.failedIntro, rows, note: { title: q.nextStep, text: q.failedNext }, cta: adminUrl ? { label: q.openAdmin, url: adminUrl, fallback: q.fallback } : undefined, footer: q.ownerFooter }
+  return { subject: q.failedSubject(mail.requestReference), preview: q.failedTitle, text: plain(parts), html: layout({ lang, preview: q.failedTitle, ...parts }) }
 }

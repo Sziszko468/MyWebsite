@@ -58,7 +58,7 @@ describe('Scenario A: a request from the shop', () => {
     expect(kit.owner()[0].text).toContain('https://site.test/admin/quotes/')
     expect(kit.owner()[0].subject).toBe(`New quote request (${response.json.data.reference}): Anna Kovács`)
     const [mail] = kit.toCustomer()
-    expect(mail.subject).toBe(`We will review your enquiry soon — ${response.json.data.reference}`)
+    expect(mail.subject).toBe(`We will review your inquiry soon — ${response.json.data.reference}`)
     // What the brief asks the confirmation to hold: thanks, the reference, what was asked for, the date, the contact details, the next step.
     for (const part of [response.json.data.reference, 'Launch', 'Additional pages', 'A small website for a bakery', 'anna@example.com', '+36 30 123 4567', 'Kovács Bakery', 'What happens next', 'No payment is requested', 'Submitted']) expect(mail.text, part).toContain(part)
     expect(mail.text).not.toMatch(/within \d|in \d+ (hours|days)|guarantee|by (monday|tomorrow)/i) // no promise of an answer time
@@ -124,7 +124,12 @@ describe('Scenario D: the e-mail provider fails', () => {
     await kit.settle()
     await kit.settle()
     expect(server.db.get('SELECT COUNT(*) AS n FROM quote_requests')).toEqual({ n: 1 })
-    expect(server.mailer.sent).toHaveLength(0)
+    // Nothing reached the customer. The one message that went out is the owner's alert that the customer's confirmation did not get through (PROMPT 21).
+    expect(kit.toCustomer()).toHaveLength(0)
+    expect(server.mailer.sent).toHaveLength(1)
+    expect(server.mailer.sent[0].to).toBe('owner@site.test')
+    expect(server.mailer.sent[0].subject).toContain(made.reference)
+    expect(server.mailer.sent[0].text).toContain('Confirmation of the request')
     const detail = (await kit.get(`/api/admin/quote-requests/${made.id}`)).json.data
     expect(detail.deliveries.map((row: { kind: string; status: string }) => [row.kind, row.status]).sort()).toEqual([['quote_confirmation', 'failed'], ['quote_received', 'failed']])
     expect(detail.deliveries[0].lastError).toBeTruthy()
@@ -140,7 +145,14 @@ describe('Scenario D: the e-mail provider fails', () => {
     expect((await kit.send('POST', `/api/admin/quote-requests/${made.id}/resend-confirmation`)).status).toBe(202)
     await kit.settle()
     expect(server.db.get("SELECT COUNT(*) AS n FROM email_deliveries WHERE kind = 'quote_confirmation'")).toEqual({ n: 1 })
-    expect(events(made.id).map((event) => event.event_type)).toEqual(['request_created', 'email_retried', 'email_retried'])
+    // The two failures are in the history (what failed and how, in fixed words), written by the system, before the administrator's two repeats.
+    expect(events(made.id).map((event) => [event.event_type, event.actor_type, event.summary])).toEqual([
+      ['request_created', 'system', 'shop/package_quote'],
+      ['email_failed', 'system', 'quote_received: failed'],
+      ['email_failed', 'system', 'quote_confirmation: failed'],
+      ['email_retried', 'admin', 'confirmation'],
+      ['email_retried', 'admin', 'confirmation'],
+    ])
   })
 })
 
@@ -322,8 +334,8 @@ describe('writing the quotation', () => {
 describe('Scenario B: sending the quotation and the customer\'s decision', () => {
   it('sends the offer with a secure link, which shows the whole document and nothing internal', async () => {
     const made = await kit.sent()
-    expect(made.mail.subject).toBe(`Your quotation: A website for the bakery — ${made.reference}-Q1`)
-    for (const part of ['€3,000.50', 'A website for the bakery', 'Valid until', '31 December 2026', 'Looking forward to it.', 'Opening the link or reading this e-mail is not an acceptance']) expect(made.mail.text, part).toContain(part)
+    expect(made.mail.subject).toBe(`Your quote: A website for the bakery — ${made.reference}-Q1`)
+    for (const part of ['€3,000.50', 'A website for the bakery', 'Valid until', '31 December 2026', 'Looking forward to it.', 'Opening the link or reading this email is not an acceptance']) expect(made.mail.text, part).toContain(part)
     expect(made.mail.html).toContain(`href="https://site.test/en/quote/${made.token}"`)
     expect(made.mail.html).not.toMatch(/<img|src=/i) // nothing essential waits for an image to load
     expect(rowOf(made.id)).toMatchObject({ status: 'quote_sent', customer_status: 'quote_sent' })
@@ -361,7 +373,7 @@ describe('Scenario B: sending the quotation and the customer\'s decision', () =>
     await kit.settle()
     await kit.settle()
     const toCustomer = kit.toCustomer().filter((mail) => mail.subject.startsWith('You accepted'))
-    const toOwner = kit.owner().filter((mail) => mail.subject.startsWith('Quotation accepted'))
+    const toOwner = kit.owner().filter((mail) => mail.subject.startsWith('Quote accepted'))
     expect(toCustomer).toHaveLength(1)
     expect(toOwner).toHaveLength(1)
     expect(toCustomer[0].text).toContain('€3,000.50')
@@ -404,7 +416,7 @@ describe('Scenario B: sending the quotation and the customer\'s decision', () =>
     await kit.settle()
     await kit.settle()
     expect(kit.toCustomer().filter((mail) => mail.subject.startsWith('Confirmation: you declined'))).toHaveLength(1)
-    const toOwner = kit.owner().find((mail) => mail.subject.startsWith('Quotation declined'))!
+    const toOwner = kit.owner().find((mail) => mail.subject.startsWith('Quote declined'))!
     expect(toOwner.text).toContain('We chose another supplier.')
     expect((await kit.act({ token: page.actions.accept, confirm: true })).status).toBeGreaterThanOrEqual(409)
     // The reason is not copied into the history or the audit log.
@@ -510,8 +522,8 @@ describe('Scenario E: a revision', () => {
     await kit.settle()
 
     expect(server.db.all('SELECT version, status FROM quotes ORDER BY version')).toEqual([{ version: 1, status: 'superseded' }, { version: 2, status: 'sent' }])
-    const mail = kit.toCustomer().filter((message) => message.subject.startsWith('Revised quotation')).at(-1)!
-    expect(mail.subject).toBe(`Revised quotation: A website for the bakery — ${first.reference}-Q2`)
+    const mail = kit.toCustomer().filter((message) => message.subject.startsWith('Revised quote')).at(-1)!
+    expect(mail.subject).toBe(`Revised quote: A website for the bakery — ${first.reference}-Q2`)
     expect(mail.text).toContain('€2,500.00')
     expect(mail.text).toContain('no longer works')
     const newToken = linkIn(mail.text, 'quote')
@@ -574,7 +586,7 @@ describe('Scenario E: a revision', () => {
 
 describe('the e-mails in three languages', () => {
   it('writes the quotation in the language of the offer, escapes what a person typed, and keeps the subject on one line', async () => {
-    for (const [language, subject, word] of [['hu', /^Árajánlatod: /, 'Érvényes eddig'], ['nl', /^Je offerte: /, 'Geldig tot'], ['en', /^Your quotation: /, 'Valid until']] as const) {
+    for (const [language, subject, word] of [['hu', /^Ajánlatod: /, 'Érvényes eddig'], ['nl', /^Je offerte: /, 'Geldig tot'], ['en', /^Your quote: /, 'Valid until']] as const) {
       const made = await kit.sent({ language, title: `<script>alert("${language}")</script> Weboldal\r\nBcc: evil@example.com`, introduction: '<b>x</b>' }, { description: `A request for a website, written in ${language}, with enough words.` })
       expect(made.mail.subject, language).toMatch(subject)
       expect(made.mail.subject).not.toMatch(/[\r\n]/)
@@ -583,7 +595,7 @@ describe('the e-mails in three languages', () => {
       expect(made.mail.html).not.toContain('<script>')
       expect(made.mail.html).toContain('&lt;script&gt;')
       expect(made.mail.html).toContain(`https://site.test/${language}/quote/`)
-      expect(made.mail.html).toContain('max-width:600px')
+      expect(made.mail.html).toContain('max-width:620px')
       // The plain text alone is enough to act: it carries the link.
       expect(linkIn(made.mail.text, 'quote')).toBe(made.token)
     }

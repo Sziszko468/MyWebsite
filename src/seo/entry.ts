@@ -1,4 +1,5 @@
 import { analyticsEndpoint } from '../analytics/endpointProvider'
+import { previewConfig } from '../config/preview'
 import { API_BASE } from '../config/api'
 import { contactConfig } from '../config/contact'
 import { quoteConfig } from '../config/quote'
@@ -51,7 +52,14 @@ export function pagesForBuild(pulled: unknown = pulledProjects): readonly PageDe
     const page = resolvePage(path)
     return page && !kept.includes(page) ? [page] : []
   })
-  return [...kept, ...added]
+  // A project's page exists only in the languages it has something to say in: no file and no sitemap entry for the others.
+  const languagesOf = new Map(found.cards.map((card) => [`/work/${card.slug}`, card.languages]))
+  return [...kept, ...added].flatMap((page): PageDef[] => {
+    const only = languagesOf.get(page.path)
+    if (!only) return [page]
+    const languages = page.languages.filter((code) => only.includes(code))
+    return languages.length > 0 ? [{ ...page, languages }] : []
+  })
 }
 
 export interface InlineHashes {
@@ -97,11 +105,13 @@ export function buildSiteFiles(template: string, hashes: InlineHashes, ctx: SeoC
 
   // A static host serves a customer's private page (a secret after /quote/ or /request/) with the quiet shell the build wrote for that path;
   // the application then asks the API with the secret. (The backend does the same itself when it serves the site.)
-  files._redirects = ['hu', 'en', 'nl'].flatMap((lang) => ['quote', 'request'].map((page) => `/${lang}/${page}/*  /${lang}/${page}/  200`)).join('\n') + '\n'
+  files._redirects = ['hu', 'en', 'nl'].flatMap((lang) => ['quote', 'request', 'consultation/booking', 'client-portal'].map((page) => `/${lang}/${page}/*  /${lang}/${page}/  200`)).join('\n') + '\n'
   files._headers = buildHeadersFile({
     ...hashes,
     // The backend's own origin too: the assistant and the catalogue talk to it even when a form handler of another kind is configured.
     connectOrigins: [...new Set([originOf(API_BASE), originOf(contactConfig.endpoint), originOf(quoteConfig.endpoint), originOf(analyticsEndpoint)].filter((o): o is string => o !== null))],
+    previewOrigins: previewConfig.origins,
   })
+  if (previewConfig.rejected.length > 0) warnings.push(`VITE_PREVIEW_ORIGINS has entries that are not exact https origins and were ignored: ${previewConfig.rejected.join(', ')}.`)
   return { files, warnings }
 }

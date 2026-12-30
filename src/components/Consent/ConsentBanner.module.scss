@@ -36,7 +36,10 @@
 }
 
 .link {
-  display: inline-block;
+  /* A link on its own line, not in a sentence: at least 24 px high (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
   margin-top: var(--space-2);
   font-size: var(--fs-sm);
 }

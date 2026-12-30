@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { contactLinks } from '../../config/links'
-import { siteConfig } from '../../config/site'
 import { useI18n } from '../../i18n/useI18n'
+import { useContact } from '../../profile/store'
 import styles from './ProfileLinks.module.scss'
 
 // Where a link is still missing, development shows a muted note; production shows nothing.
@@ -16,7 +16,8 @@ const SHOW_PENDING = import.meta.env.DEV
 export function ProfileLinks() {
   const { t } = useI18n()
   const titleId = useId()
-  const links = contactLinks(siteConfig)
+  const { email, social } = useContact()
+  const links = contactLinks({ contact: { email }, social })
 
   if (links.length === 0) {
     return SHOW_PENDING ? <p className={styles.pending}>{t.contactPage.links.title}: src/config/site.ts</p> : null
@@ -31,7 +32,7 @@ export function ProfileLinks() {
         {links.map((link) => (
           <li key={link.id}>
             {link.external ? (
-              <a className={styles.link} href={link.href} target="_blank" rel="noopener noreferrer">
+              <a className={styles.link} href={link.href} target="_blank" rel="noopener noreferrer" data-contact={link.id}>
                 <span>{link.label}</span>
                 <span className="visually-hidden"> {t.a11y.opensInNewTab}</span>
                 <span className={styles.arrow} aria-hidden="true">
@@ -39,7 +40,7 @@ export function ProfileLinks() {
                 </span>
               </a>
             ) : (
-              <a className={styles.link} href={link.href}>
+              <a className={styles.link} href={link.href} data-contact={link.id}>
                 <span>{link.label}</span>
                 <span className={styles.arrow} aria-hidden="true">
                   →

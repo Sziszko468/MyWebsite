@@ -112,7 +112,8 @@ async function journeyA(browser) {
   try {
     await step(page, 'open the homepage (first visit)', async () => {
       await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' })
-      await page.waitForURL(/\/hu\/$/)
+      // `/` moves on to the visitor's language: here (no edge Worker) the saved choice, else English (PROMPT 18); any of the three is right.
+      await page.waitForURL(/\/(hu|en|nl)\/$/)
       return page.url().replace(BASE, '')
     })
     await step(page, 'the introduction opens and can be entered', async () => {
@@ -134,8 +135,8 @@ async function journeyA(browser) {
       await page.locator('header a[href$="/about"]').first().click()
       await page.waitForURL(/\/about\/?$/)
       await h1(page).waitFor()
-      await page.locator('header a[href="/hu/"], header a[href="/hu"]').first().click()
-      await page.waitForURL(/\/hu\/?$/)
+      await page.locator('header a[href="/hu/"], header a[href="/en/"], header a[href="/nl/"]').first().click()
+      await page.waitForURL(/\/(hu|en|nl)\/?$/)
       await page.waitForTimeout(1500)
       expect((await page.locator('dialog[open]').count()) === 0, 'the intro opened again')
       await page.reload({ waitUntil: 'networkidle' })
@@ -278,7 +279,9 @@ async function requestQuote(page, { mobile, lang = 'en', note }) {
     await page.waitForTimeout(500)
     await page.locator('main').getByLabel('Your name', { exact: true }).fill('E2E Tester')
     await page.locator('main').getByLabel('Email address', { exact: true }).fill(`e2e+${stamp}@example.test`)
-    const consent = page.locator('main input[type=checkbox]').last()
+    // The REQUIRED consent is the first box; the second one (hearing about other news) is optional and separate by design
+    // (added with PROMPT 17). `.last()` used to be the required one and now ticks the optional box and leaves the request unsendable.
+    const consent = page.locator('main input[type=checkbox]').first()
     if (!(await consent.isChecked())) await consent.check({ force: true })
   })
   await step(page, 'send the quote request and see the confirmation (only after the server accepted it)', async () => {
@@ -319,9 +322,10 @@ async function journeyB(browser) {
       expect(/Content-Type: text\/plain/i.test(mail.text) && /Content-Type: text\/html/i.test(mail.text), 'not multipart plain + HTML')
       return `From ${from} | To ${to} | Reply-To ${reply}`
     })
-    await step(page, 'no confirmation e-mail goes to the visitor while confirmations are off', async () => {
-      const wrongRecipient = mails().find(({ text }) => header(text, 'To').includes(`e2e+${stamp}@example.test`))
-      expect(!wrongRecipient, 'a message was addressed to the visitor')
+    await step(page, 'the visitor gets exactly one confirmation, and it never replies to the owner address', async () => {
+      const toVisitor = mails().filter(({ text }) => header(text, 'To').includes(`e2e+${stamp}@example.test`))
+      expect(toVisitor.length === 1, `${toVisitor.length} messages addressed to the visitor`)
+      expect(!/owner@example\.test/.test(header(toVisitor[0].text, 'Reply-To')), 'the confirmation replies to the owner address')
     })
     await step(page, 'no console errors during the journey', async () => {
       expect(errors.length === 0, errors.slice(0, 3).join(' | '))
@@ -382,6 +386,9 @@ async function journeyC(browser) {
       await page.getByText(marker).first().waitFor({ timeout: 15000 })
       await page.getByText(marker).first().click()
       await page.waitForURL(/\/admin\/inquiries\/[^/]+/)
+      // The list is still on screen until the detail page has arrived (React Router navigates in a transition) and the sender's name is in both:
+      // wait for something only the detail page has, or the next step finds one status selector per list row (a race, seen once in three runs).
+      await page.getByLabel('Add a note').waitFor()
       await page.getByText('Journey Visitor').first().waitFor()
     })
     await step(page, 'change the status of the message and add an internal note', async () => {
@@ -443,8 +450,8 @@ async function journeyC(browser) {
       expect(d.inquiries.total === live(api.inquiries.data), `inquiries total ${d.inquiries.total} vs listed ${live(api.inquiries.data)}`)
       expect(d.quotes.total === live(api.quotes.data), `quotes total ${d.quotes.total} vs listed ${live(api.quotes.data)}`)
       for (const key of ['new', 'inProgress', 'waitingClient', 'completed']) expect(d.inquiries[key] === count(api.inquiries.data, key), `inquiries ${key}: dashboard ${d.inquiries[key]} vs ${count(api.inquiries.data, key)}`)
-      for (const key of ['new', 'inReview', 'quoted', 'accepted', 'declined', 'closed']) expect(d.quotes[key] === count(api.quotes.data, key), `quotes ${key}: dashboard ${d.quotes[key]} vs ${count(api.quotes.data, key)}`)
-      return `inquiries ${d.inquiries.total} (new ${d.inquiries.new}, in progress ${d.inquiries.inProgress}), quotes ${d.quotes.total} (new ${d.quotes.new}, in review ${d.quotes.inReview})`
+      for (const key of ['new', 'underReview', 'waitingCustomer', 'quotePreparation', 'quoteSent', 'accepted', 'declined', 'inProgress', 'cancelled']) expect(d.quotes[key] === count(api.quotes.data, key), `quotes ${key}: dashboard ${d.quotes[key]} vs ${count(api.quotes.data, key)}`)
+      return `inquiries ${d.inquiries.total} (new ${d.inquiries.new}, in progress ${d.inquiries.inProgress}), quotes ${d.quotes.total} (new ${d.quotes.new}, under review ${d.quotes.underReview})`
     })
     await step(page, 'edit a service description in the administration (English overview and tagline)', async () => {
       await page.goto(`${BASE}/admin/services/service/website`, { waitUntil: 'networkidle' })

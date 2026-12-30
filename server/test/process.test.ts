@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -174,7 +174,7 @@ describe('a clean start', () => {
     const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0]
     const list = await json(second.url, '/api/admin/inquiries', { headers: { Cookie: cookie } })
     expect(list.json.data.map((row: { reference: string }) => row.reference)).toEqual([reference])
-    if (process.platform !== 'win32') expect(await second.stop()).toBe(null) // (a signal handler's clean exit cannot be observed on Windows, which ends the process outright)
+    if (process.platform !== 'win32') expect(await second.stop()).toBe(0) // the signal is handled and the server leaves cleanly (Windows ends the process outright, so this cannot be observed there)
   }, 90_000)
 
   it('refuses to start without its migrations when told not to apply them, and says why', async () => {
@@ -226,7 +226,10 @@ describe('the operator\'s commands', () => {
 
   it('migrate and seed are safe to run again', async () => {
     const e = env(folder())
-    expect((await cli(['migrate'], e)).stdout).toMatch(/Applied migrations: 1, 2, 3, 4, 5, 6, 7, 8, 30\.\s+Schema version 30\./)
+    const shipped = readdirSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'db', 'migrations'))
+      .flatMap((name) => (/^(\d{4})_/.test(name) ? [Number(name.slice(0, 4))] : []))
+      .sort((a, b) => a - b)
+    expect((await cli(['migrate'], e)).stdout).toContain(`Applied migrations: ${shipped.join(', ')}.`)
     expect((await cli(['migrate'], e)).stdout).toMatch(/The schema is up to date\./)
     expect((await cli(['seed'], e)).stdout).toContain('Loaded 4 services, 4 packages, 8 add-ons and 6 FAQ entries.')
     expect((await cli(['seed'], e)).stdout).toContain('The catalogue is not empty: nothing was changed.')

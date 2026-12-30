@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { LANGUAGES } from '../i18n/config'
-import { PAGES, findPage } from '../routes/pages'
+import { PAGES, findPage, isPrivatePage } from '../routes/pages'
 import { allPageVersions, buildHead, serializeJsonLd, seoContextFrom, type Head, type SeoContext } from './head'
 import { renderNoscript, renderPage, renderTag, HEAD_MARKER, BODY_MARKER } from './html'
 import { seoPath } from './paths'
@@ -88,7 +88,12 @@ describe('every page is its own page', () => {
   it('does not describe the Lab as having an experience it does not have', () => {
     for (const lang of LANGUAGES) {
       const text = `${headOf('lab', lang).description} ${headOf('home', lang).description}`.toLowerCase()
-      expect(text).not.toMatch(/generat(or|ive object)|generátor|objektumgener|objectgenerator|\bsix\b|\bhat\b|\bzes\b/)
+      // The Lab has six experiences, one of them procedural objects. What a search result may not say is that anything in it is AI, or an experience
+      // that was removed (an image generator, a model studio, a racing game of its own).
+      expect(text).not.toMatch(/\bai\b|artificial|mesterséges|kunstmatige|text-to-3d|meshy|tripo|generátor|objektumgener|objectgenerator|model studio|racing/)
+    }
+    for (const lang of LANGUAGES) {
+      expect(headOf('lab', lang).description.toLowerCase(), lang).toMatch(/procedur/)
     }
   })
 })
@@ -98,7 +103,8 @@ describe('indexing rules', () => {
     for (const { page, lang } of versions) {
       const head = headOf(page.id, lang)
       expect(head.indexable, `${lang}:${page.id}`).toBe(page.indexable)
-      expect(head.robots, `${lang}:${page.id}`).toMatch(page.indexable ? /^index, follow/ : /^noindex, follow$/)
+      // A customer's private page (a secret in its address) is `noindex, nofollow`, like the header the server sends with it.
+      expect(head.robots, `${lang}:${page.id}`).toMatch(page.indexable ? /^index, follow/ : isPrivatePage(page) ? /^noindex, nofollow$/ : /^noindex, follow$/)
     }
     expect(findPage('/services/cart')?.indexable).toBe(false)
     expect(findPage('/services/configure')?.indexable).toBe(false)
@@ -141,7 +147,7 @@ describe('canonical addresses and language alternates', () => {
       const head = headOf(page.id, lang)
       expect(head.alternates.map((a) => a.hreflang)).toEqual([...page.languages, 'x-default'])
       expect(head.alternates.find((a) => a.hreflang === lang)?.href).toBe(head.canonical)
-      expect(head.alternates.find((a) => a.hreflang === 'x-default')?.href).toBe(`${SITE}${seoPath('hu', page.path)}`)
+      expect(head.alternates.find((a) => a.hreflang === 'x-default')?.href).toBe(`${SITE}${seoPath('en', page.path)}`)
     }
   })
 
@@ -160,7 +166,7 @@ describe('canonical addresses and language alternates', () => {
     for (const { page, lang } of indexable) {
       const head = headOf(page.id, lang)
       expect(head.lang).toBe(lang)
-      expect(field(head, 'property', 'og:locale')).toBe({ hu: 'hu_HU', en: 'en_US', nl: 'nl_NL' }[lang])
+      expect(field(head, 'property', 'og:locale')).toBe({ hu: 'hu_HU', en: 'en_GB', nl: 'nl_NL' }[lang])
     }
   })
 })
@@ -331,7 +337,7 @@ describe('the page files the build writes', () => {
   })
 
   it('canonicalises / to the default language', () => {
-    expect(built.files['index.html']).toContain('<link rel="canonical" href="https://example.test/hu/" data-seo>')
+    expect(built.files['index.html']).toContain('<link rel="canonical" href="https://example.test/en/" data-seo>')
   })
 
   it('warns, and writes no sitemap, while the site address is not configured', () => {

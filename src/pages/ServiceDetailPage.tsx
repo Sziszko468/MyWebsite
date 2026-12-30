@@ -9,6 +9,7 @@ import { faq } from '../content/services/faq'
 import type { PlanId, ServiceId } from '../content/services/ids'
 import { processSteps } from '../content/services/process'
 import { FinalCta } from '../components/home/FinalCta'
+import { PackageLinks, TalkFirst } from '../components/conversion/Conversion'
 import { BuildArt } from '../components/home/BuildArt'
 import { Breadcrumbs } from '../components/shop/Breadcrumbs'
 import { Button } from '../components/Button/Button'
@@ -122,7 +123,7 @@ export function ServiceDetailPage({ serviceId }: { serviceId: ServiceId }) {
               </li>
             </ul>
             <div className={styles.actions}>
-              <Button to={SHOP_PATHS.configure} size="lg" arrow onClick={requestQuote}>
+              <Button to={SHOP_PATHS.configure} size="lg" arrow onClick={requestQuote} data-cta="service-quote">
                 {common.action.requestQuote}
               </Button>
               {inCart && !dirty ? (
@@ -234,11 +235,7 @@ export function ServiceDetailPage({ serviceId }: { serviceId: ServiceId }) {
           <p className={styles.statement}>{info.audience[lang]}</p>
           <div className={styles.suited}>
             <h3 className={styles.subhead}>{landing.discovery.card.suggested}</h3>
-            <ul className={styles.chips}>
-              {info.packages.map((id) => (
-                <li key={id}>{getPackage(id).name}</li>
-              ))}
-            </ul>
+            <PackageLinks ids={info.packages} />
           </div>
         </Container>
       </Section>
@@ -369,7 +366,7 @@ export function ServiceDetailPage({ serviceId }: { serviceId: ServiceId }) {
               </dl>
 
               <div className={cx(styles.actions, styles.panelActions)}>
-                <Button to={SHOP_PATHS.configure} size="lg" arrow onClick={requestQuote}>
+                <Button to={SHOP_PATHS.configure} size="lg" arrow onClick={requestQuote} data-cta="service-quote">
                   {common.action.requestQuote}
                 </Button>
                 {inCart && !dirty ? (
@@ -395,6 +392,8 @@ export function ServiceDetailPage({ serviceId }: { serviceId: ServiceId }) {
         tone="dark"
         copy={{ title: detail.final.title, text: detail.final.text, cta: detail.final.cta }}
         action={{ to: SHOP_PATHS.configure }}
+        onActivate={requestQuote}
+        more={<TalkFirst />}
       />
 
       <StickyCta
@@ -402,6 +401,7 @@ export function ServiceDetailPage({ serviceId }: { serviceId: ServiceId }) {
         action={detail.sticky.label}
         to={SHOP_PATHS.configure}
         onActivate={requestQuote}
+        cta="service-quote"
         after="hero"
         hideOn={STICKY_HIDE_ON}
       />

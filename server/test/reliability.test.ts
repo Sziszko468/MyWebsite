@@ -104,8 +104,10 @@ describe('the configuration', () => {
     const config = loadConfig({ ...production, EMAIL_PROVIDER: 'smtp', EMAIL_FROM: 'Site <no-reply@site.test>', NOTIFY_TO: 'owner@site.test', SMTP_HOST: 'smtp.site.test', SMTP_USER: 'mailer-user', SMTP_PASSWORD: 'mailer-password-123' })
     return import('../src/config.ts').then(({ redactedConfig }) => {
       const text = JSON.stringify(redactedConfig(config))
-      for (const secret of [production.APP_SECRET, 'mailer-user', 'mailer-password-123', 'owner@site.test', 'no-reply@site.test', '/var/lib/site']) expect(text, secret).not.toContain(secret)
+      // The page shows the media folder; the database file is what must not appear (checked by its name, which reads the same on every platform).
+      for (const secret of [production.APP_SECRET, 'mailer-user', 'mailer-password-123', 'owner@site.test', 'no-reply@site.test', 'app.sqlite']) expect(text, secret).not.toContain(secret)
       expect(text).toContain('"appSecret":"set"')
+      expect(text).toContain('"database":"file"')
     })
   })
 })
@@ -339,7 +341,7 @@ describe('housekeeping and the right to be forgotten', () => {
     expect(server.db.get('SELECT COUNT(*) AS n FROM inquiries')).toEqual({ n: 1 })
     expect(server.db.get('SELECT COUNT(*) AS n FROM quote_requests')).toEqual({ n: 1 })
     expect(server.db.get('SELECT COUNT(*) AS n FROM quote_request_items WHERE quote_request_id NOT IN (SELECT id FROM quote_requests)')).toEqual({ n: 0 })
-    expect(eraseByEmail(ctx(), 'forget.me@example.com')).toEqual({ inquiries: 0, quoteRequests: 0, deliveries: 0, gmailMessages: 0 })
+    expect(eraseByEmail(ctx(), 'forget.me@example.com')).toEqual({ inquiries: 0, quoteRequests: 0, bookings: 0, deliveries: 0, customers: 0, gmailMessages: 0 })
   })
 })
 

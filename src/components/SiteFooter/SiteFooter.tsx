@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { siteConfig } from '../../config/site'
 import { useI18n } from '../../i18n/useI18n'
+import { useContact } from '../../profile/store'
 import { BrandMark } from '../BrandMark/BrandMark'
 import { Button } from '../Button/Button'
+import { ConsultationCta } from '../consultation/ConsultationCta'
 import { Container } from '../Container/Container'
 import { measurementIsOffered } from '../../analytics/offer'
 import { MeasurementSettingsButton } from '../Consent/ConsentBanner'
@@ -27,7 +29,8 @@ function Pending({ children }: { children: ReactNode }) {
 
 export function SiteFooter() {
   const { t } = useI18n()
-  const { brandName, contact, social, legal } = siteConfig
+  const { brandName, legal } = siteConfig
+  const { email, social } = useContact()
 
   const socialItems = social.filter((profile) => profile.url || SHOW_PENDING)
   const legalItems = legal.filter((link) => link.path || SHOW_PENDING)
@@ -43,6 +46,19 @@ export function SiteFooter() {
         <div className={styles.pages}>
           <h2 className={styles.heading}>{t.footer.pagesHeading}</h2>
           <MainNav variant="footer" label={t.footer.navLabel} />
+          {/* PROMPT 37: the Command Center and the archive, beside the six main pages (the header's navigation is unchanged). */}
+          <ul className={styles.list}>
+            <li>
+              <LocalizedLink className={styles.link} to="/command-center">
+                {t.footer.commandCenter}
+              </LocalizedLink>
+            </li>
+            <li>
+              <LocalizedLink className={styles.link} to="/archive">
+                {t.footer.archive}
+              </LocalizedLink>
+            </li>
+          </ul>
         </div>
 
         <div className={styles.contact}>
@@ -51,9 +67,10 @@ export function SiteFooter() {
           <Button to="/contact" variant="text" arrow>
             {t.footer.contactLink}
           </Button>
-          {contact.email && (
-            <a className={styles.link} href={`mailto:${contact.email}`}>
-              {contact.email}
+          <ConsultationCta variant="link" />
+          {email && (
+            <a className={styles.link} href={`mailto:${email}`}>
+              {email}
             </a>
           )}
         </div>

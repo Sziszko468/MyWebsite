@@ -1,0 +1,196 @@
+@use '../../styles/mixins' as m;
+
+/*
+ * The shared parts of the conversion bands (PROMPT 40). Mobile first; every link is at least 24 px high (WCAG 2.5.8), nothing animates beyond the
+ * site's own Reveal (which respects reduced motion), and nothing loads late: these blocks are drawn with the page, so they never push it around.
+ */
+
+/* "Rather talk first?" under a closing band's button. */
+.talk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.talkLead {
+  font-weight: var(--fw-medium);
+}
+
+.inlineLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  font-weight: var(--fw-bold);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+/* Cards that lead to another page: a package, a starting point. */
+.cards {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+
+  @include m.up('md') {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cardsWide {
+  @include m.up('lg') {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.card {
+  position: relative;
+  display: grid;
+  height: 100%;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  min-width: 0;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  transition:
+    border-color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+
+  &:has(a:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @include m.hover {
+    border-color: var(--color-border-strong);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: border-color var(--dur-base) var(--ease-out);
+
+    @include m.hover {
+      transform: none;
+    }
+  }
+}
+
+.cardIndex {
+  /* The text shade of the brand red: the plain red is 3.7:1 on a light card at this size. */
+  color: var(--color-accent-text);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-stretch: var(--fstretch-expanded);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+  line-height: var(--lh-tight);
+}
+
+/* The whole card is the link's target, the title is its name. */
+.cardLink {
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.cardText {
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: var(--lh-relaxed);
+}
+
+.cardCue {
+  margin: var(--space-2) 0 0;
+  color: var(--color-accent-text, var(--color-accent));
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+/* What is good to know up front: short facts, each a title and a sentence. */
+.facts {
+  display: grid;
+  gap: var(--space-5);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+
+  @include m.up('md') {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fact {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-4);
+  border-left: 3px solid var(--color-accent);
+}
+
+.factTitle {
+  margin: 0;
+  font-weight: var(--fw-bold);
+}
+
+.factText {
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: var(--lh-relaxed);
+}
+
+/* A project page's "this kind of work" strip. */
+.strip {
+  padding-block: var(--space-5);
+  border-block: 1px solid var(--color-border);
+}
+
+.stripInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.stripLabel {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.stripList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -2,6 +2,7 @@ import type { Language } from '../../config.ts'
 import type { Database } from '../../db/database.ts'
 import { newId, hmacHex, safeEqual } from '../../lib/crypto.ts'
 import { addMs, DAY, iso, type Clock } from '../../lib/time.ts'
+import { eraseDiscovery } from './discovery/store.ts'
 
 /**
  * Everything the assistant stores, in one place (the only SQL of the module besides the budget's). A conversation belongs to
@@ -90,6 +91,8 @@ export function eraseConversation(db: Database, clock: Clock, id: string): void 
   db.transaction(() => {
     db.run('DELETE FROM ai_messages WHERE conversation_id = ?', [id])
     db.run('DELETE FROM ai_approvals WHERE conversation_id = ?', [id])
+    // The discovery state (facts, requirements, plan versions, notes) is words of the visitor's too: it goes with the conversation and by the same retention.
+    eraseDiscovery(db, id)
     db.run('UPDATE ai_conversations SET title = NULL, plan_json = NULL, deleted_at = ?, updated_at = ? WHERE id = ?', [iso(clock.now()), iso(clock.now()), id])
   })
 }
@@ -177,6 +180,11 @@ export function insertApproval(db: Database, clock: Clock, row: { conversationId
   return db.get<ApprovalRow>('SELECT * FROM ai_approvals WHERE id = ?', [id])!
 }
 
+/** Any change to what a plan is built from makes an approval that was waiting meaningless: it is removed, so an approval is always for the plan as it is now. */
+export function dropLiveApprovals(db: Database, conversationId: string): void {
+  db.run('DELETE FROM ai_approvals WHERE conversation_id = ? AND consumed_at IS NULL', [conversationId])
+}
+
 export function liveApproval(db: Database, clock: Clock, conversationId: string): ApprovalRow | undefined {
   return db.get<ApprovalRow>('SELECT * FROM ai_approvals WHERE conversation_id = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1', [conversationId, iso(clock.now())])
 }
@@ -188,9 +196,9 @@ export function consumeApproval(db: Database, clock: Clock, id: string, referenc
 
 // ---- tool calls ---------------------------------------------------------------------------------------------------
 
-export function recordToolCall(db: Database, clock: Clock, row: { requestId: string; conversationId: string; tool: string; status: 'ok' | 'error' | 'rejected'; durationMs: number }): void {
+export function recordToolCall(db: Database, clock: Clock, row: { requestId: string; conversationId: string; tool: string; status: 'ok' | 'error' | 'rejected'; durationMs: number; audience?: 'visitor' | 'admin' }): void {
   const now = clock.now()
-  db.run('INSERT INTO ai_tool_calls (id, request_id, conversation_id, tool, status, duration_ms, day, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [newId(), row.requestId, row.conversationId, row.tool, row.status, Math.max(0, Math.round(row.durationMs)), dayOf(now), iso(now)])
+  db.run('INSERT INTO ai_tool_calls (id, request_id, conversation_id, tool, status, duration_ms, day, created_at, audience) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [newId(), row.requestId, row.conversationId, row.tool, row.status, Math.max(0, Math.round(row.durationMs)), dayOf(now), iso(now), row.audience ?? 'visitor'])
 }
 
 export const dayOf = (date: Date): string => date.toISOString().slice(0, 10)

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { consentActions, consentStore, promptStore } from '../../analytics/consent'
-import { measurementIsOffered } from '../../analytics/offer'
+import { measurementIsFirstParty, measurementIsOffered } from '../../analytics/offer'
 import { siteConfig } from '../../config/site'
 import { useI18n } from '../../i18n/useI18n'
 import { Button } from '../Button/Button'
@@ -24,7 +24,7 @@ export function ConsentBanner() {
     <section className={styles.banner} data-bottom-bar aria-label={t.consent.region}>
       <div>
         <p className={styles.title}>{t.consent.title}</p>
-        <p className={styles.text}>{t.consent.text}</p>
+        <p className={styles.text}>{measurementIsFirstParty() ? t.consent.textOwn : t.consent.text}</p>
         {privacyPath && (
           <LocalizedLink to={privacyPath} className={styles.link}>
             {t.consent.details}

@@ -24,8 +24,17 @@ async function* walk(dir) {
 }
 
 const decode = (value) => value.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const locsOf = (sitemap) => [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => decode(m[1]))
 const attrsOf = (tag) => Object.fromEntries([...tag.matchAll(/([a-zA-Z:-]+)="([^"]*)"/g)].map((m) => [m[1], decode(m[2])]))
 const tagsOf = (html, name) => [...html.matchAll(new RegExp(`<${name}\\s[^>]*>`, 'g'))].map((m) => attrsOf(m[0]))
+
+const OG_LOCALE = { hu: 'hu_HU', en: 'en_GB', nl: 'nl_NL' }
+// Pages whose TITLE is the same in two languages on purpose, with the reason (a description must always differ). Add one here, with its reason,
+// rather than loosening the check.
+const SAME_TITLE_ON_PURPOSE = new Map([
+  ['/contact/', '"Contact" is the Dutch word as well as the English one'],
+  ...['particle-universe', 'liquid-matter', 'type-in-motion', 'infinite-space', 'chromatic-distortion', 'generative-objects'].map((id) => [`/lab/${id}/`, 'the name of a Lab experience is a proper name, written in English in every language']),
+])
 
 const pages = new Map() // url path -> parsed head
 for await (const file of walk(dist)) {
@@ -67,7 +76,7 @@ for (const [path, page] of pages) {
   check(page.og('twitter:card').length === 1, where, 'expected one twitter:card')
   if (path !== '/404.html') {
     const first = path.split('/')[1]
-    const expectedLang = ['hu', 'en', 'nl'].includes(first) ? first : 'hu'
+    const expectedLang = ['hu', 'en', 'nl'].includes(first) ? first : 'en'
     check(page.lang === expectedLang, where, `<html lang="${page.lang}"> should be "${expectedLang}"`)
   }
   if (!configured) {
@@ -80,6 +89,10 @@ if (configured) {
   const sitemap = await readFile(sitemapFile, 'utf8')
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => decode(m[1]))
   const origin = new URL(locs[0]).origin
+  // PROMPT 25: the host the site declares must be the canonical one. `EXPECTED_SITE_ORIGIN` (for example https://szilardkiss.com, the host
+  // the backend's CANONICAL_REDIRECT sends to) makes this a check against a decision, not only against the build's own first address.
+  const expected = (process.env.EXPECTED_SITE_ORIGIN ?? '').trim().replace(/\/+$/, '')
+  if (expected) check(origin === expected, 'sitemap.xml', `the site declares ${origin}, but the canonical host is ${expected} (set VITE_SITE_URL to it for the build)`)
   const robots = await readFile(join(dist, 'robots.txt'), 'utf8')
   check(robots.includes(`Sitemap: ${origin}/sitemap.xml`), 'robots.txt', `should name ${origin}/sitemap.xml`)
   check(/^User-agent: \*$/m.test(robots) && !/^Disallow: \/\s*$/m.test(robots), 'robots.txt', 'should allow crawling')
@@ -98,17 +111,60 @@ if (configured) {
   }
   check(indexablePages.every(([path]) => path === '/' || sitemapPaths.has(path)), 'sitemap.xml', 'misses an indexable page')
 
+  // The same page in every language: the languages it has, what each says about the others, and where x-default points. A page that says it
+  // exists in a language that has no indexable page (or the other way round) sends a crawler to a page that is not there or hides one that is.
+  const groups = new Map()
+  for (const [path, page] of indexablePages) {
+    if (path === '/') continue
+    const key = path.replace(/^\/(hu|en|nl)\//, '/')
+    groups.set(key, [...(groups.get(key) ?? []), { path, page }])
+  }
+  for (const [key, members] of groups) {
+    const have = members.map((m) => m.page.lang).sort()
+    for (const { page } of members) {
+      const said = page.alternates.filter((a) => a.hreflang !== 'x-default').map((a) => a.hreflang).sort()
+      check(JSON.stringify(said) === JSON.stringify(have), page.rel, `says it exists in [${said.join(', ')}] but the indexable pages of ${key} are in [${have.join(', ')}]`)
+      const expected = members.find((m) => m.page.lang === 'en') ?? members.slice().sort((a, b) => ['hu', 'en', 'nl'].indexOf(a.page.lang) - ['hu', 'en', 'nl'].indexOf(b.page.lang))[0]
+      const xDefault = page.alternates.find((a) => a.hreflang === 'x-default')
+      check(xDefault && new URL(xDefault.href).pathname === expected.path, page.rel, `x-default should point to ${expected.path} (English when the page has it), points to ${xDefault ? new URL(xDefault.href).pathname : 'nothing'}`)
+    }
+    // A translation that kept another language's title or description is a page that was never translated (a brand-only title is the one exception).
+    for (const field of ['titles', 'description']) {
+      const seen = new Map()
+      for (const { page } of members) {
+        const value = page[field][0]
+        if (seen.has(value) && !(field === 'titles' && SAME_TITLE_ON_PURPOSE.has(key))) fail(page.rel, `has the same ${field === 'titles' ? 'title' : 'description'} as the ${seen.get(value)} page of ${key}: it looks untranslated`)
+        seen.set(value, page.lang)
+      }
+    }
+  }
+
+  // The sitemap says the same as the pages: every entry carries the alternates its page's head carries.
+  for (const block of sitemap.match(/<url>[\s\S]*?<\/url>/g) ?? []) {
+    const loc = decode(block.match(/<loc>([^<]+)<\/loc>/)?.[1] ?? '')
+    const page = pages.get(new URL(loc).pathname)
+    if (!page || !page.alternates.length) continue
+    const fromSitemap = [...block.matchAll(/<xhtml:link\s[^>]*>/g)].map((m) => attrsOf(m[0])).map((a) => `${a.hreflang} ${a.href}`).sort()
+    const fromHead = page.alternates.map((a) => `${a.hreflang} ${a.href}`).sort()
+    check(JSON.stringify(fromSitemap) === JSON.stringify(fromHead), 'sitemap.xml', `the alternates of ${loc} differ from the ones in the page's head`)
+  }
+
   const titlesByLang = new Map()
   const descriptionsByLang = new Map()
   for (const [path, page] of indexablePages) {
     const where = page.rel
     const self = `${origin}${path}`
     if (path === '/') {
-      check(page.canonical[0] === `${origin}/hu/`, where, 'the root page should canonicalise to /hu/')
+      check(page.canonical[0] === `${origin}/en/`, where, 'the root page should canonicalise to /en/ (English is the fallback language, i18n/config.ts)')
       continue
     }
     check(page.canonical.length === 1 && page.canonical[0] === self, where, `canonical should be ${self}, is ${page.canonical.join(', ') || 'missing'}`)
     check(page.og('og:url')[0] === self, where, 'og:url should equal the canonical address')
+    // The Open Graph locale follows the page's language (English is British, like its spelling), and every OTHER language of the page is an alternate.
+    check(page.og('og:locale').length === 1 && page.og('og:locale')[0] === OG_LOCALE[page.lang], where, `og:locale should be ${OG_LOCALE[page.lang]}, is ${page.og('og:locale').join(', ') || 'missing'}`)
+    const ogAlternates = page.og('og:locale:alternate').slice().sort()
+    const otherLocales = page.alternates.filter((a) => a.hreflang !== 'x-default' && a.hreflang !== page.lang).map((a) => OG_LOCALE[a.hreflang]).sort()
+    check(JSON.stringify(ogAlternates) === JSON.stringify(otherLocales), where, `og:locale:alternate [${ogAlternates.join(', ')}] should match the page's other languages [${otherLocales.join(', ')}]`)
     const codes = page.alternates.map((a) => a.hreflang)
     check(new Set(codes).size === codes.length, where, 'repeats a hreflang')
     check(codes.includes('x-default'), where, 'has no x-default alternate')
@@ -156,6 +212,56 @@ if (configured) {
 // The headers file allows exactly the inline script and style blocks the shell has.
 const shell = pages.get('/')?.html ?? ''
 const headers = await readFile(join(dist, '_headers'), 'utf8').catch(() => '')
+const redirects = await readFile(join(dist, '_redirects'), 'utf8').catch(() => '')
+
+// The consultation booking (PROMPT 24, 24.1). The public page is written as indexable (the build cannot know whether the owner has opened booking: the
+// backend answers it with `X-Robots-Tag: noindex` and leaves it out of its live sitemap while booking is closed, server/test/bookingSeo.test.ts). The
+// customer's own page is never indexable, whatever the owner configures: a quiet noindex shell with no canonical address, no alternates, no structured
+// data, not in the sitemap, and the headers that keep its secret out of caches and referrers.
+const builtSitemap = configured ? await readFile(sitemapFile, 'utf8') : ''
+const siteOrigin = configured ? new URL(locsOf(builtSitemap)[0]).origin : null
+for (const lang of ['hu', 'en', 'nl']) {
+  const publicPath = `/${lang}/consultation/`
+  const privatePath = `/${lang}/consultation/booking/`
+  const open = pages.get(publicPath)
+  const secret = pages.get(privatePath)
+  check(Boolean(open), 'consultation', `${publicPath} has no file in dist`)
+  check(Boolean(secret), 'consultation', `${privatePath} has no file in dist`)
+  if (open && configured) {
+    check(open.robots[0]?.startsWith('index'), open.rel, `should be indexable by design (the backend withdraws it while booking is closed), says "${open.robots[0]}"`)
+    check(open.canonical[0] === `${siteOrigin}${publicPath}`, open.rel, 'should name itself as the canonical address')
+    check(open.alternates.length === 4, open.rel, `should carry the three language alternates and x-default, has ${open.alternates.length}`)
+  }
+  if (secret) {
+    check(secret.robots[0] === 'noindex, nofollow', secret.rel, `a customer's private page must say "noindex, nofollow", says "${secret.robots[0]}"`)
+    check(secret.canonical.length === 0 && secret.alternates.length === 0 && secret.jsonLd.length === 0, secret.rel, 'a customer\'s private page must carry no canonical address, language alternate or structured data')  }
+  const block = headers.split('\n\n').find((part) => part.startsWith(`${privatePath}*`)) ?? ''
+  check(block.includes('Cache-Control: no-store'), '_headers', `${privatePath}* must be sent with Cache-Control: no-store`)
+  check(block.includes('Referrer-Policy: no-referrer'), '_headers', `${privatePath}* must be sent with Referrer-Policy: no-referrer`)
+  check(block.includes('X-Robots-Tag: noindex, nofollow'), '_headers', `${privatePath}* must be sent with X-Robots-Tag: noindex, nofollow`)
+  check(redirects.includes(`${privatePath}*  ${privatePath}  200`), '_redirects', `${privatePath}* must answer with the page's quiet shell`)
+}
+if (configured) {
+  check(!/<loc>[^<]*\/consultation\/booking\/[^<]*<\/loc>/.test(builtSitemap), 'sitemap.xml', "must never list a customer's private booking page")
+  for (const lang of ['hu', 'en', 'nl']) check(builtSitemap.includes(`<loc>${siteOrigin}/${lang}/consultation/</loc>`), 'sitemap.xml', `should list /${lang}/consultation/ as built (the backend's live sitemap leaves it out while booking is closed)`)
+}
+// The client portal (PROMPT 25): one quiet shell per language for `/<lang>/client-portal/` and everything below it. Never indexable, never in a sitemap, no
+// canonical address, no alternates, no structured data, and the headers that keep it out of caches and referrers; every address below it is the same shell.
+for (const lang of ['hu', 'en', 'nl']) {
+  const path = `/${lang}/client-portal/`
+  const portal = pages.get(path)
+  check(Boolean(portal), 'client-portal', `${path} has no file in dist`)
+  if (portal) {
+    check(portal.robots[0] === 'noindex, nofollow', portal.rel, `the client portal must say "noindex, nofollow", says "${portal.robots[0]}"`)
+    check(portal.canonical.length === 0 && portal.alternates.length === 0 && portal.jsonLd.length === 0, portal.rel, 'the client portal must carry no canonical address, language alternate or structured data')
+  }
+  const block = headers.split('\n\n').find((part) => part.startsWith(`${path}*`)) ?? ''
+  check(block.includes('Cache-Control: no-store'), '_headers', `${path}* must be sent with Cache-Control: no-store`)
+  check(block.includes('Referrer-Policy: no-referrer'), '_headers', `${path}* must be sent with Referrer-Policy: no-referrer`)
+  check(block.includes('X-Robots-Tag: noindex, nofollow'), '_headers', `${path}* must be sent with X-Robots-Tag: noindex, nofollow`)
+  check(redirects.includes(`${path}*  ${path}  200`), '_redirects', `${path}* must answer with the portal's quiet shell`)
+}
+if (configured) check(!/<loc>[^<]*client-portal[^<]*<\/loc>/.test(builtSitemap), 'sitemap.xml', 'must never list the client portal')
 check(headers.includes('Content-Security-Policy'), '_headers', 'has no Content-Security-Policy')
 for (const tag of ['script', 'style']) {
   const bodies = [...shell.matchAll(new RegExp(`<${tag}(?![^>]*\\bsrc=)(?![^>]*ld\\+json)[^>]*>([\\s\\S]*?)</${tag}>`, 'g'))].map((m) => m[1]).filter((b) => b.trim())

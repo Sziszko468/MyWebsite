@@ -1,4 +1,5 @@
 import { del, get, post, put, patch, request, queryString, type Envelope } from './client'
+import type { BookingConfig, BookingDetail, BookingListItem, ConsultationType, FreeDay } from './bookingTypes'
 import type { AiSummary, AiTestResult, AiUsage } from '../lib/ai'
 import type {
   ContentRecord, DashboardData, ExtraRecord, GmailStatus, Inquiry, InquiryDetail, ListQuery, LoginData, NotificationPreferences, NotificationsData, EmailCheck, Orderable, Page, PackageRecord, Preferences, Profile, Quote, QuoteDetail, QuoteOverview, QuotationDetail, QuotationForm,
@@ -45,11 +46,29 @@ export const quotes = {
   create: (body: unknown) => post<Quote>(`${base}/quote-requests`, body),
   fromInquiry: (inquiryId: string, body: unknown) => post<Quote>(`${base}/inquiries/${encodeURIComponent(inquiryId)}/quote-request`, body),
   resendConfirmation: (id: string) => post<{ queued: boolean }>(`${base}/quote-requests/${encodeURIComponent(id)}/resend-confirmation`, {}),
+  /** Ends every link the customer holds for the request (the status page, the quotation page and the buttons on them). */
+  revokeLinks: (id: string) => post<{ revoked: number }>(`${base}/quote-requests/${encodeURIComponent(id)}/revoke-links`, {}),
   /** Starts a quotation for the request, or (with `from`) the next version of one that was sent. */
   startQuotation: (id: string, body: { from?: string; reason?: string } = {}) => post<QuotationDetail>(`${base}/quote-requests/${encodeURIComponent(id)}/quotes`, body),
   /** Plain links: the browser downloads these with its own session cookie. */
   csvUrl: (query: ListQuery) => `${base}/quote-requests/export.csv${queryString(listQuery({ ...query, page: undefined, pageSize: undefined }))}`,
   jsonUrl: (id: string) => `${base}/quote-requests/${encodeURIComponent(id)}/export.json`,
+}
+
+/** The consultation bookings (PROMPT 24): the list, one booking, what can be done with it, and the owner's set-up. */
+export const bookings = {
+  list: async (query: Record<string, string | number | undefined>, signal?: AbortSignal) => {
+    const { data, meta } = await get<BookingListItem[]>(`${base}/bookings`, { query, signal })
+    return { rows: data, page: pageOf(meta) }
+  },
+  get: (id: string, signal?: AbortSignal) => get<BookingDetail>(`${base}/bookings/${encodeURIComponent(id)}`, { signal }).then((answer) => answer.data),
+  days: (id: string, from: string, to: string, signal?: AbortSignal) => get<{ days: FreeDay[] }>(`${base}/bookings/${encodeURIComponent(id)}/days`, { query: { from, to }, signal }).then((answer) => answer.data.days),
+  act: (id: string, body: Record<string, unknown>) => post<BookingDetail>(`${base}/bookings/${encodeURIComponent(id)}/actions`, body).then((answer) => answer.data),
+  config: (signal?: AbortSignal) => get<BookingConfig>(`${base}/booking-config`, { signal }).then((answer) => answer.data),
+  saveSettings: (body: Record<string, unknown>) => put<BookingConfig>(`${base}/booking-settings`, body).then((answer) => answer.data),
+  saveHours: (body: Record<string, unknown>) => put<BookingConfig>(`${base}/booking-hours`, body).then((answer) => answer.data),
+  createType: (body: Record<string, unknown>) => post<ConsultationType>(`${base}/consultation-types`, body).then((answer) => answer.data),
+  saveType: (code: string, body: Record<string, unknown>) => put<ConsultationType>(`${base}/consultation-types/${encodeURIComponent(code)}`, body).then((answer) => answer.data),
 }
 
 export const quotations = {
@@ -127,7 +146,7 @@ export const gmail = {
 
 // ---- the portfolio (PROMPT 13.1): projects, pictures and the website's own wording ----
 
-import type { Category, MediaItem, ProjectDetailData, ProjectList, TextKey } from './projectTypes'
+import type { Category, MediaItem, MediaStorage, PreviewLink, ProfileData, ProfileDocument, ProjectDetailData, ProjectList, TextKey } from './projectTypes'
 
 export const projects = {
   list: (signal?: AbortSignal) => get<ProjectList>(`${base}/projects`, { signal }).then((answer) => answer.data),
@@ -142,6 +161,9 @@ export const projects = {
   duplicate: (id: number) => post<ProjectDetailData>(`${base}/projects/${id}/duplicate`, {}).then((answer) => answer.data),
   remove: (id: number) => del(`${base}/projects/${id}`),
   reorder: (ids: number[]) => put<undefined>(`${base}/project-order`, { ids }),
+  previewLinks: (id: number, signal?: AbortSignal) => get<PreviewLink[]>(`${base}/projects/${id}/preview-links`, { signal }).then((answer) => answer.data),
+  createPreviewLink: (id: number, body: { days: number; label: string }) => post<{ id: string; token: string; expiresAt: string; label: string | null }>(`${base}/projects/${id}/preview-links`, body).then((answer) => answer.data),
+  revokePreviewLink: (id: number, linkId: string) => del(`${base}/projects/${id}/preview-links/${encodeURIComponent(linkId)}`),
   settings: (signal?: AbortSignal) => get<{ categories: Category[]; requireAllLanguages: boolean }>(`${base}/project-settings`, { signal }).then((answer) => answer.data),
   saveSettings: (body: { categories?: Category[]; requireAllLanguages?: boolean }) => put<{ categories: Category[]; requireAllLanguages: boolean }>(`${base}/project-settings`, body).then((answer) => answer.data),
 }
@@ -161,6 +183,17 @@ export const media = {
   list: (signal?: AbortSignal) => get<MediaItem[]>(`${base}/media`, { signal }).then((answer) => answer.data),
   upload: (blob: Blob, name: string) => request<MediaItem>('POST', `${base}/media`, { rawBody: blob, query: { name } }).then((answer) => answer.data),
   remove: (id: number) => del(`${base}/media/${id}`),
+  /** The description kept with a picture, in each language. */
+  updateAlt: (id: number, alt: Record<string, string>) => put<MediaItem>(`${base}/media/${id}`, { alt }).then((answer) => answer.data),
+  /** Replaces a picture: everything that used the old one is pointed at the new one, the old one stays until it is deleted. */
+  replace: (id: number, blob: Blob, name: string) => request<{ media: MediaItem; projects: number }>('POST', `${base}/media/${id}/replace`, { rawBody: blob, query: { name } }).then((answer) => answer.data),
+  storage: (signal?: AbortSignal) => get<MediaStorage>(`${base}/media-storage`, { signal }).then((answer) => answer.data),
+}
+
+export const profile = {
+  get: (signal?: AbortSignal) => get<ProfileData>(`${base}/profile`, { signal }).then((answer) => answer.data),
+  save: (profile: ProfileDocument, expectedUpdatedAt: string | null) => put<ProfileData>(`${base}/profile`, { profile, ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }).then((answer) => answer.data),
+  reset: () => del(`${base}/profile`),
 }
 
 export const texts = {

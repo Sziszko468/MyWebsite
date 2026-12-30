@@ -13,6 +13,8 @@ export interface ConfirmOptions {
   title: string
   body?: ReactNode
   confirmLabel?: string
+  /** The safe answer's words, for a screen that speaks its own language (the Automation Center); the administration's own word otherwise. */
+  cancelLabel?: string
   /** A deletion: the confirming button is the red one. */
   danger?: boolean
 }
@@ -61,7 +63,7 @@ export function ConfirmationDialog({ options, onAnswer }: { options: ConfirmOpti
           )}
           <div className={styles.dialogActions}>
             <AdminButton variant="secondary" onClick={() => onAnswer(false)} autoFocus>
-              {t.confirm.cancel}
+              {options.cancelLabel ?? t.confirm.cancel}
             </AdminButton>
             <AdminButton variant="primary" danger={options.danger} onClick={() => onAnswer(true)}>
               {options.confirmLabel ?? (options.danger ? t.confirm.delete : t.confirm.confirm)}

@@ -17,6 +17,7 @@ export function registerProvider(provider: AnalyticsProvider): void {
 }
 
 export const hasProviders = (): boolean => providers.size > 0
+export const hasProvider = (id: string): boolean => providers.has(id)
 
 /** For tests. */
 export function clearProviders(): void {
@@ -41,14 +42,20 @@ export function sanitize(props: object): Record<string, string | number | boolea
   return clean
 }
 
+/** The page path an event may carry: the secret in a customer's private address (a quotation, a request, a booking) never leaves the page. */
+export const publicPage = (rest: string): string => rest.replace(/^\/(quote|request)\/[^/]+/, '/$1').replace(/^\/consultation\/booking\/[^/]+/, '/consultation/booking').replace(/^\/client-portal(\/.*)?$/, '/client-portal')
+
+/** The client portal is a customer's own, signed-in workspace: nothing that happens on it is measured, whatever a call site passes. */
+export const isPortalPath = (rest: string): boolean => /^\/client-portal(\/|$)/.test(rest)
+
 export function track<N extends EventName>(name: N, props: AnalyticsEvents[N]): void {
   if (!EVENT_NAMES.includes(name) || providers.size === 0 || !mayMeasure()) return
   const { lang, rest } = typeof window === 'undefined' ? { lang: null, rest: '/' } : splitLanguage(window.location.pathname)
+  if (isPortalPath(rest)) return
   const event: AnalyticsEvent = {
     name,
     props: sanitize(props),
-    // The secret in a customer's private address never leaves the page.
-    page: rest.replace(/^\/(quote|request)\/[^/]+/, '/$1'),
+    page: publicPage(rest),
     lang: lang ?? 'hu',
     time: Date.now(),
   }
