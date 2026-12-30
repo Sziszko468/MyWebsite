@@ -115,7 +115,7 @@ export class FakeDrive {
     return reply(404, { error: `the stand-in does not know ${method} ${url.pathname}` })
   }
 
-  /** What Drive holds for one dated folder, written to a new folder on disk the way a download would (names as stored, `media/…` in subfolders). */
+  /** What Drive holds for one run's folder, written to a new folder on disk the way a download would (names as stored, `media/…` in subfolders). */
   download(folderId: string, directory: string): void {
     for (const item of this.childrenOf(folderId)) {
       if (item.folder) continue
@@ -125,8 +125,14 @@ export class FakeDrive {
     }
   }
 
-  dayFolder(root: string, day: string): string | undefined {
-    return this.childrenOf(root).find((item) => item.folder && item.name === day)?.id
+  /** The folders of one day, oldest first: one per run (`2026-11-16_030000Z`), and a bare `2026-11-16` as the previous version named them. */
+  foldersOn(root: string, day: string): Item[] {
+    return this.childrenOf(root).filter((item) => item.folder && (item.name === day || item.name.startsWith(`${day}_`)))
+  }
+
+  /** The folder the latest run of that day made. */
+  latestFolder(root: string, day: string): string | undefined {
+    return this.foldersOn(root, day).at(-1)?.id
   }
 }
 

@@ -21,7 +21,7 @@ export interface BackupOptions {
   log: Logger
   mailer: Mailer | null
   fetchImpl?: typeof fetch
-  /** The server's clock (the records and the dated folder use it); tests move it by hand. */
+  /** The server's clock (the records and the folder names use it); tests move it by hand. */
   clock?: Clock
 }
 
@@ -49,11 +49,23 @@ export interface BackupResult {
 }
 
 /**
- * The automatic Google Drive backup. One run: a consistent snapshot of the database and the pictures (artifacts.ts), each stored in the
- * day's folder, then a manifest. A file is uploaded FIRST and checked against what Drive reports (size and MD5), and only then are the
- * earlier copies of the same file (a second run on the same day) deleted, so a failed upload never costs the backup that was there. A
- * run is recorded (records.ts) with its counts and hashes, and its failure as a category. Dated folders older than the retention are
- * removed only after a successful run.
+ * A folder this server made for backups: one run's (`2026-11-16_030000Z`), or a whole day's as the earlier version named them
+ * (`2026-11-16`). The first group is the day, which is what the retention counts.
+ */
+const BACKUP_FOLDER = /^(\d{4}-\d{2}-\d{2})(?:_\d{6}Z)?$/
+
+/** The folder of a run that started then (UTC). No colons: a downloaded folder must be a valid name on every system. */
+const runFolderName = (startedAt: Date): string => {
+  const iso = startedAt.toISOString()
+  return `${iso.slice(0, 10)}_${iso.slice(11, 19).replaceAll(':', '')}Z`
+}
+
+/**
+ * The automatic Google Drive backup. One run: a consistent snapshot of the database and the pictures (artifacts.ts), stored in a NEW
+ * folder of its own, the manifest last. A run never writes into, replaces or deletes what another run stored, so neither a second run
+ * that fails nor the first run of a new version can cost a backup that was there. Each file is checked against what Drive reports (size
+ * and MD5). A run is recorded (records.ts) with its counts and hashes, and its failure as a category. Folders older than the retention
+ * are removed only after a successful run.
  */
 export class GoogleDriveBackup {
   private readonly fetcher: typeof fetch
@@ -120,7 +132,11 @@ export class GoogleDriveBackup {
   private async folder(name: string, parent?: string): Promise<string> {
     const query = [`name='${q(name)}'`, "mimeType='application/vnd.google-apps.folder'", 'trashed=false', ...(parent ? [`'${q(parent)}' in parents`] : [])].join(' and ')
     const existing = await this.list(query)
-    if (existing[0]) return existing[0].id
+    return existing[0]?.id ?? this.createFolder(name, parent)
+  }
+
+  /** Always a new folder, even where one of that name is there (Drive allows it). */
+  private async createFolder(name: string, parent?: string): Promise<string> {
     const made = await this.api<DriveFile>('files', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -146,14 +162,10 @@ export class GoogleDriveBackup {
   }
 
   /**
-   * Stores one file: upload, check what Drive says it holds (size, and MD5 when it says one) against what was sent, and only then delete
-   * the earlier copies of the same file (with or without the `.enc` suffix: a day that was backed up before encryption was switched on
-   * must not keep a clear copy beside the encrypted one). A copy that is not what was sent is deleted and the run fails; the earlier
-   * copies stay.
+   * Stores one file in the run's folder: upload, then check what Drive says it holds (size, and MD5 when it says one) against what was
+   * sent. A copy that is not what was sent is deleted and the run fails.
    */
   private async store(parent: string, file: BackupFile): Promise<void> {
-    const earlier: string[] = []
-    for (const name of [file.name, `${file.name}${ENCRYPTED_SUFFIX}`]) earlier.push(...(await this.list(`'${q(parent)}' in parents and name='${q(name)}' and trashed=false`)).map((item) => item.id))
     const mimeType = file.storedName.endsWith(ENCRYPTED_SUFFIX) ? 'application/octet-stream' : file.kind === 'manifest' ? 'application/json' : file.kind === 'database' ? 'application/vnd.sqlite3' : 'application/octet-stream'
     const uploaded = await this.upload(parent, file.storedName, mimeType, file.stored)
     const md5 = createHash('md5').update(file.stored).digest('hex')
@@ -161,7 +173,6 @@ export class GoogleDriveBackup {
       await this.api(`files/${uploaded.id}`, { method: 'DELETE' }).catch(() => undefined)
       throw new BackupError('integrity')
     }
-    for (const id of earlier) await this.api(`files/${id}`, { method: 'DELETE' })
   }
 
   async run(trigger: BackupTrigger = 'scheduled'): Promise<BackupResult> {
@@ -183,18 +194,24 @@ export class GoogleDriveBackup {
     const { config, db, log } = this.options
     const runId = beginRun(db, this.clock, trigger)
     try {
-      const date = this.clock.now().toISOString().slice(0, 10)
+      const folder = runFolderName(this.clock.now())
+      // Signs in before anything else: refused credentials fail the run without a snapshot being taken.
+      await this.token()
       const root = config.backup.folderId || (await this.folder('Portfolio Backups'))
-      const day = await this.folder(date, root)
       const set = createBackupSet({ db, mediaDir: config.mediaDir, key: config.backup.encryptionKey, clock: this.clock })
-      for await (const file of set.files()) await this.store(day, file)
+      let target: string | undefined
+      for await (const file of set.files()) {
+        // Made only once there is something to put in it: a run that fails before that leaves no folder behind.
+        target ??= await this.createFolder(folder, root)
+        await this.store(target, file)
+      }
       const summary = set.summary()
-      completeRun(db, this.clock, runId, { folder: date, fileCount: summary.fileCount, totalBytes: summary.totalBytes, databaseSha256: summary.databaseSha256, manifestSha256: summary.manifestSha256, encrypted: summary.encrypted })
+      completeRun(db, this.clock, runId, { folder, fileCount: summary.fileCount, totalBytes: summary.totalBytes, databaseSha256: summary.databaseSha256, manifestSha256: summary.manifestSha256, encrypted: summary.encrypted })
       pruneRuns(db)
-      log.info('Google Drive backup completed', { date, files: summary.fileCount, bytes: summary.totalBytes, encrypted: summary.encrypted })
+      log.info('Google Drive backup completed', { folder, files: summary.fileCount, bytes: summary.totalBytes, encrypted: summary.encrypted })
       // The backup is done and recorded: tidying old folders is separate, and its failure does not make today's backup a failed one.
-      await this.retention(root, date).catch((error) => log.warn('old Google Drive backups could not be removed', { category: toBackupError(error).category }))
-      return { folder: date, files: summary.fileCount, bytes: summary.totalBytes, databaseSha256: summary.databaseSha256, manifestSha256: summary.manifestSha256, encrypted: summary.encrypted }
+      await this.retention(root, folder).catch((error) => log.warn('old Google Drive backups could not be removed', { category: toBackupError(error).category }))
+      return { folder, files: summary.fileCount, bytes: summary.totalBytes, databaseSha256: summary.databaseSha256, manifestSha256: summary.manifestSha256, encrypted: summary.encrypted }
     } catch (error) {
       const failure = toBackupError(error)
       failRun(db, this.clock, runId, failure.category, failure.httpStatus)
@@ -202,11 +219,12 @@ export class GoogleDriveBackup {
     }
   }
 
-  private async retention(root: string, today: string): Promise<void> {
+  private async retention(root: string, current: string): Promise<void> {
     const { config, log } = this.options
     const cutoff = new Date(this.clock.now().getTime() - config.backup.retentionDays * 86_400_000).toISOString().slice(0, 10)
     for (const old of await this.list(`'${q(root)}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`)) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(old.name) && old.name < cutoff && old.name !== today) {
+      const day = BACKUP_FOLDER.exec(old.name)?.[1]
+      if (day && day < cutoff && old.name !== current) {
         // Delete the dated folder's contents explicitly; deleting a Drive folder alone can orphan its children.
         const children = await this.list(`'${q(old.id)}' in parents and trashed=false`)
         for (const child of children) await this.api(`files/${child.id}`, { method: 'DELETE' })

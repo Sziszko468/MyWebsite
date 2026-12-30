@@ -6,7 +6,7 @@ The restore commands **never** write to the live database, never overwrite a fil
 
 ## The procedure
 
-You need: a downloaded backup folder (from Drive: the day's folder with `database.sqlite[.enc]`, `manifest.json[.enc]` and `media/`), the repository checked out at the same version or newer, Node 22, and, if the backup is encrypted, the key.
+You need: a downloaded backup folder (from Drive: one run's folder, the newest that has a manifest, with `database.sqlite[.enc]`, `manifest.json[.enc]` and `media/`), the repository checked out at the same version or newer, Node 22, and, if the backup is encrypted, the key.
 
 ```bash
 # 1. Is the backup whole? Sizes and SHA-256 of every file; the database opens and passes SQLite's own checks.
@@ -73,7 +73,7 @@ What to do:
 
 1. **Do not delete the marker and trust the folder.** Keep the folder for now.
 2. Find out why it is there: the error of the `create` that failed (disk full, a file held by another program, permission), a restart, a killed process.
-3. Make the backup again into a new folder (`backup create <new folder>`), or download the day's folder from Drive again, and run `verify` on it. When that passes, delete the unfinished folder and any `<folder>.writing-*` beside it.
+3. Make the backup again into a new folder (`backup create <new folder>`), or download the run's folder from Drive again, and run `verify` on it. When that passes, delete the unfinished folder and any `<folder>.writing-*` beside it.
 4. Only if there is no other backup and the data is gone: copy the unfinished folder, remove the marker **from the copy only**, run `verify` on the copy, `restore` it to scratch paths, start a throw-away server on them and look at the content before using any of it. A copy that does not pass `verify` is not to be used.
 
 ## The drill of 2026-12-29
@@ -152,7 +152,7 @@ nothing was made at either destination; the folder, marker included, is unchange
 
 ### What this drill does not prove
 
-- It did not use the real Google Drive: the download step is a person's job (open the day's folder in Drive and download it) and is not exercised here. **Do it once with a real backup** after the first encrypted backup has run in production, and write the date here.
+- It did not use the real Google Drive: the download step is a person's job (open the run's folder in Drive and download it) and is not exercised here. **Do it once with a real backup** after the first encrypted backup has run in production, and write the date here.
 - It did not use the production database or its size. Check the free space first (the System page's Database panel).
 - It did not test Render's disk, Linux or ext4. The steps above are the procedure; nobody has run them there.
 - A full disk, a filesystem without hard links, a second filesystem and a permission error were **simulated by injected errors** in the tests, not produced on a real disk. Power loss was not tested at all.

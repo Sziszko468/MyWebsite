@@ -22,10 +22,12 @@ Not backed up: the host's environment (secrets and settings), the migration snap
 
 1. Takes the database snapshot and lists the pictures.
 2. Encrypts each file, if `BACKUP_ENCRYPTION_KEY` is set.
-3. Uploads each file into the day's folder (one folder per UTC day, named `YYYY-MM-DD`, inside the Drive folder `GOOGLE_DRIVE_FOLDER_ID`, or a folder named *Portfolio Backups*), and **asks Drive what it stored**: the size and the MD5 must match what was sent.
-4. Only then deletes an earlier copy of the same file from the same day (a second run on the same day). A failed upload therefore never costs the copy that was there (finding K-5).
-5. Uploads the manifest last. A day's folder without a manifest is an unfinished backup.
-6. Records the run, then removes dated folders older than `BACKUP_RETENTION_DAYS` (default 30) **only after a success**. A failure while cleaning up is logged and does not fail the backup.
+3. Signs in to Drive first, so that refused credentials fail the run before any snapshot is made.
+4. Uploads each file into a **new folder for this run**, named after the day and the time in UTC (`YYYY-MM-DD_HHMMSSZ`), inside the Drive folder `GOOGLE_DRIVE_FOLDER_ID`, or a folder named *Portfolio Backups*, and **asks Drive what it stored**: the size and the MD5 must match what was sent.
+5. Uploads the manifest last. A folder without a manifest is an unfinished backup.
+6. Records the run, then removes backup folders older than `BACKUP_RETENTION_DAYS` (default 30) **only after a success**. A failure while cleaning up is logged and does not fail the backup.
+
+A run never writes into, replaces or deletes what another run stored. A second run of the same day that fails half way leaves the earlier one whole, and the first run after a release does not touch the copy the previous version made that day (the earlier code named its folders by the day alone, `YYYY-MM-DD`; retention removes those too). A day can therefore have more than one folder: take the newest one that has a manifest.
 
 ## What is recorded and shown
 
@@ -59,7 +61,7 @@ Failure categories (a fixed list; the administration says each in words, in both
 
 ## Encryption
 
-Optional, switched on by `BACKUP_ENCRYPTION_KEY`. Without it backups are stored as they are (protected by Google's own encryption at rest only).
+Optional, switched on by `BACKUP_ENCRYPTION_KEY`. Without it backups are stored as they are (protected by Google's own encryption at rest only). Backups made before the key was set stay in the clear until retention removes them; delete those folders by hand if they should not wait.
 
 - **Key:** 32 random bytes, as base64 or 64 hexadecimal characters. Make one with `openssl rand -base64 32`. It is a secret, registered with the server's redaction so it can never appear in a log or an answer.
 - **Algorithm:** AES-256-GCM, a random 12-byte nonce for every file. A stored file is `CCBK1`, a 4-byte key id, the nonce, the ciphertext and the 16-byte tag. The header is authenticated: a changed header is refused like a changed byte.
@@ -94,7 +96,7 @@ Restoring is a separate step with its own page: [RESTORE_DRILL.md](RESTORE_DRILL
 | K-2 no verification, no record of the last success | **Closed**: Drive is asked what it stored; every run is recorded and shown |
 | K-3 a restart at the scheduled hour skips the day | **Closed**: catch-up after 24 hours without a success |
 | K-4 OAuth client in *Testing* ends the token after 7 days | **Open, owner:** check the consent screen status in Google Cloud. Reported *In production*, not verified |
-| K-5 delete-before-upload | **Closed**: upload, verify, then delete |
+| K-5 delete-before-upload | **Closed**: every run has a folder of its own, so no run deletes what another stored |
 | K-6 the host's environment has no backup | **Open, owner:** a sealed copy of the variables in the password manager |
 | A second, off-Google copy | **Not built.** One Drive account is one place; a monthly manual download with `verify` is the cheap second copy |
 

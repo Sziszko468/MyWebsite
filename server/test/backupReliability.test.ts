@@ -12,7 +12,7 @@ import { TEST_KEY_TEXT, cleanScratch, scratch, setupBackup, type BackupSetup } f
 
 /**
  * Backup reliability (PROMPT 25): what a backup records about itself, that a failure is a category and never an answer's text, when a
- * backup is stale and when a start-up makes one, upload-then-delete, the check of what Drive holds, and encryption end to end. Drive is the
+ * backup is stale and when a start-up makes one, that a run never touches another run's files, the check of what Drive holds, and encryption end to end. Drive is the
  * in-memory stand-in (driveKit.ts); nothing reaches Google and every value is made up.
  */
 
@@ -28,14 +28,26 @@ afterEach(async () => {
 
 async function setup(key: Buffer | null = null): Promise<BackupSetup> {
   current = await setupBackup({ key })
-  // The records and the dated folder use the server's clock, which tests move by hand.
+  // The records and the folder names use the server's clock, which tests move by hand.
   current.options.clock = current.server.clock
   return current
 }
 
 const TODAY = '2026-11-03'
 const runs = (t: BackupSetup) => t.server.db.all<BackupRunRow>('SELECT * FROM backup_runs ORDER BY id')
-const stored = (t: BackupSetup, name: string) => t.drive.childrenOf(t.drive.dayFolder('ROOT', TODAY)!).find((item) => item.name === name)!
+const stored = (t: BackupSetup, name: string) => t.drive.childrenOf(t.drive.latestFolder('ROOT', TODAY)!).find((item) => item.name === name)!
+/** The name of the folder a run made at the clock's present time. */
+const runFolder = (t: BackupSetup) => `${TODAY}_${t.server.clock.now().toISOString().slice(11, 19).replaceAll(':', '')}Z`
+/** Everything inside one folder, as the ids and the bytes, to tell whether anything in it changed. */
+const contents = (t: BackupSetup, folder: string) => t.drive.childrenOf(folder).map((item) => ({ id: item.id, name: item.name, data: item.data?.toString('base64') }))
+/** Whether the folder's database is the one its manifest describes, which is what `backup verify` asks of a downloaded folder. */
+const whole = (t: BackupSetup, folder: string) => {
+  const file = (name: string) => t.drive.childrenOf(folder).find((item) => item.name === name)?.data
+  const manifest = JSON.parse(file('manifest.json')!.toString('utf8')) as { database: { sha256: string } }
+  return sha256Of(file('database.sqlite')!) === manifest.database.sha256
+}
+/** Something a later backup holds and an earlier one does not. */
+const change = (t: BackupSetup) => t.server.db.run("UPDATE settings SET value = '2' WHERE key = 'audit.probe'")
 
 describe('what a backup records about itself', () => {
   it('writes one row per run: the files, the bytes, the hashes of the database and of the manifest, and nothing secret', async () => {
@@ -43,7 +55,7 @@ describe('what a backup records about itself', () => {
     const result = await new GoogleDriveBackup(t.options).run()
     const [row, ...others] = runs(t)
     expect(others).toEqual([])
-    expect(row).toMatchObject({ run_trigger: 'scheduled', status: 'success', folder: TODAY, file_count: 3, encrypted: 0, error_category: null, http_status: null, finished_at: t.server.clock.now().toISOString() })
+    expect(row).toMatchObject({ run_trigger: 'scheduled', status: 'success', folder: runFolder(t), file_count: 3, encrypted: 0, error_category: null, http_status: null, finished_at: t.server.clock.now().toISOString() })
     const database = stored(t, 'database.sqlite').data!
     expect(row.database_sha256).toBe(sha256Of(database))
     expect(row.manifest_sha256).toBe(sha256Of(stored(t, 'manifest.json').data!))
@@ -60,10 +72,11 @@ describe('what a backup records about itself', () => {
     const t = await setup()
     expect(backupStatus(t.server.db, t.config, t.server.clock, false)).toMatchObject({ enabled: true, encrypted: false, state: 'never', lastSuccess: null, lastAttempt: null, staleAfterHours: STALE_AFTER_HOURS })
     await new GoogleDriveBackup(t.options).run()
+    const made = runFolder(t)
     t.server.clock.advance(5 * HOUR)
     const status = backupStatus(t.server.db, t.config, t.server.clock, false)
     expect(status.state).toBe('ok')
-    expect(status.lastSuccess).toMatchObject({ ageHours: 5, folder: TODAY, fileCount: 3, trigger: 'scheduled', encrypted: false })
+    expect(status.lastSuccess).toMatchObject({ ageHours: 5, folder: made, fileCount: 3, trigger: 'scheduled', encrypted: false })
     expect(status.lastAttempt).toMatchObject({ status: 'success', errorCategory: null })
     expect(backupStatus(t.server.db, t.config, t.server.clock, true).state).toBe('running')
     expect(backupStatus(t.server.db, { ...t.config, backup: { ...t.config.backup, enabled: false } }, t.server.clock, false).state).toBe('disabled')
@@ -118,7 +131,43 @@ describe('what a backup records about itself', () => {
   })
 })
 
-describe('upload first, delete after', () => {
+describe("a run never touches another run's files", () => {
+  it('puts a second run of the same day into a folder of its own and leaves the first set as it was', async () => {
+    const t = await setup()
+    await new GoogleDriveBackup(t.options).run()
+    const first = t.drive.latestFolder('ROOT', TODAY)!
+    const before = contents(t, first)
+    change(t)
+    t.server.clock.advance(HOUR)
+    await new GoogleDriveBackup(t.options).run()
+    expect(t.drive.foldersOn('ROOT', TODAY)).toHaveLength(2)
+    expect(contents(t, first)).toEqual(before)
+    expect(whole(t, first)).toBe(true)
+    expect(whole(t, t.drive.latestFolder('ROOT', TODAY)!)).toBe(true)
+  })
+
+  it.each(['media/nested/c3d4.webp', 'manifest.json'])('leaves the earlier set of the day whole when a second run fails at %s', async (failing) => {
+    const t = await setup()
+    await new GoogleDriveBackup(t.options).run()
+    const first = t.drive.latestFolder('ROOT', TODAY)!
+    const before = contents(t, first)
+    change(t)
+    t.server.clock.advance(HOUR)
+    t.drive.failUpload = (_n, name) => (name === failing ? 500 : null)
+    await expect(new GoogleDriveBackup(t.options).run()).rejects.toThrow(/Google Drive HTTP 500/)
+    expect(contents(t, first)).toEqual(before)
+    expect(whole(t, first)).toBe(true)
+    // What the failed run left is recognisably unfinished: it has no manifest.
+    expect(t.drive.childrenOf(t.drive.latestFolder('ROOT', TODAY)!).map((item) => item.name)).not.toContain('manifest.json')
+  })
+
+  it('makes no folder for a run that fails before it has anything to upload', async () => {
+    const t = await setup()
+    t.drive.failing.set('oauth2.googleapis.com', 401)
+    await expect(new GoogleDriveBackup(t.options).run()).rejects.toThrow(/Google Drive HTTP 401/)
+    expect(t.drive.foldersOn('ROOT', TODAY)).toEqual([])
+  })
+
   it("keeps today's earlier copy of a file when the new upload of it fails (the old order deleted it first)", async () => {
     const t = await setup()
     const folder = t.drive.addFolder(TODAY, 'ROOT')
@@ -129,19 +178,15 @@ describe('upload first, delete after', () => {
     expect(runs(t)[0]).toMatchObject({ status: 'failed', error_category: 'drive_http' })
   })
 
-  it('deletes the earlier copy only after the new one is stored and checked', async () => {
+  it('never touches what the previous version of the server stored today, and deletes nothing', async () => {
     const t = await setup()
     const folder = t.drive.addFolder(TODAY, 'ROOT')
-    const earlier = t.drive.addFile('database.sqlite', folder, 'THE-EARLIER-BACKUP')
+    t.drive.addFile('database.sqlite', folder, 'THE-EARLIER-BACKUP')
+    const before = contents(t, folder)
     await new GoogleDriveBackup(t.options).run()
-    expect(t.drive.items.has(earlier)).toBe(false)
-    const databases = t.drive.childrenOf(folder).filter((item) => item.name === 'database.sqlite')
-    expect(databases).toHaveLength(1)
-    expect(databases[0].data!.subarray(0, 15).toString('latin1')).toBe('SQLite format 3')
-    const upload = t.drive.requests.findIndex((request) => request.method === 'POST' && request.url.includes('/upload/') )
-    const removal = t.drive.requests.findIndex((request) => request.method === 'DELETE' && request.url.endsWith(`/files/${earlier}`))
-    expect(upload).toBeGreaterThan(-1)
-    expect(removal).toBeGreaterThan(upload)
+    expect(contents(t, folder)).toEqual(before)
+    expect(t.drive.requests.filter((request) => request.method === 'DELETE')).toEqual([])
+    expect(stored(t, 'database.sqlite').data!.subarray(0, 15).toString('latin1')).toBe('SQLite format 3')
   })
 
   it.each([
@@ -156,6 +201,7 @@ describe('upload first, delete after', () => {
     expect(failure.category).toBe('integrity')
     expect(t.drive.items.get(earlier)?.data?.toString()).toBe('THE-EARLIER-BACKUP')
     expect(t.drive.childrenOf(folder).map((item) => item.name)).toEqual(['database.sqlite'])
+    expect(t.drive.childrenOf(t.drive.latestFolder('ROOT', TODAY)!)).toEqual([])
     expect(runs(t)[0]).toMatchObject({ status: 'failed', error_category: 'integrity' })
   })
 
@@ -179,7 +225,7 @@ describe('encrypted backups (AES-256-GCM, BACKUP_ENCRYPTION_KEY)', () => {
     const t = await setup(KEY)
     const result = await new GoogleDriveBackup(t.options).run()
     expect(result.encrypted).toBe(true)
-    const names = t.drive.childrenOf(t.drive.dayFolder('ROOT', TODAY)!).map((item) => item.name).sort()
+    const names = t.drive.childrenOf(t.drive.latestFolder('ROOT', TODAY)!).map((item) => item.name).sort()
     expect(names).toEqual(['database.sqlite.enc', 'manifest.json.enc', 'media/a1b2.png.enc', 'media/nested/c3d4.webp.enc'])
     for (const name of names) expect(isEncryptedBackup(stored(t, name).data!), name).toBe(true)
     // No stored byte sequence is the clear SQLite header, the manifest's JSON, or a picture.
@@ -250,14 +296,17 @@ describe('encrypted backups (AES-256-GCM, BACKUP_ENCRYPTION_KEY)', () => {
     expect(decryptBackup(KEY, second)).toEqual(decryptBackup(KEY, first))
   })
 
-  it('replaces the clear copies of a day that was backed up before encryption was switched on', async () => {
+  it('leaves the clear copies made before encryption was switched on where they are (retention removes them in time)', async () => {
     const t = await setup()
     await new GoogleDriveBackup(t.options).run()
-    expect(t.drive.childrenOf(t.drive.dayFolder('ROOT', TODAY)!).map((item) => item.name)).toContain('database.sqlite')
+    const clear = t.drive.latestFolder('ROOT', TODAY)!
+    const before = contents(t, clear)
+    t.server.clock.advance(HOUR)
     const keyed = { ...t.options, config: { ...t.options.config, backup: { ...t.options.config.backup, encryptionKey: KEY } } }
     await new GoogleDriveBackup(keyed).run()
-    const names = t.drive.childrenOf(t.drive.dayFolder('ROOT', TODAY)!).map((item) => item.name).sort()
+    const names = t.drive.childrenOf(t.drive.latestFolder('ROOT', TODAY)!).map((item) => item.name).sort()
     expect(names).toEqual(['database.sqlite.enc', 'manifest.json.enc', 'media/a1b2.png.enc', 'media/nested/c3d4.webp.enc'])
+    expect(contents(t, clear)).toEqual(before)
   })
 
   it('never puts the key in a request, a log line, a record or an error', async () => {
@@ -301,6 +350,18 @@ describe('the catch-up after a start with no recent backup', () => {
 
   /** The scheduler over the stand-in, with the server's clock; the daily timer is set far from "now" so only the catch-up can run. */
   const start = (t: BackupSetup) => startBackupScheduler(t.options, (t.server.clock.now().getUTCHours() + 12) % 24, { catchUp: true, catchUpDelayMs: 5 })
+
+  it("leaves the day's copy made by the previous version alone on the first start of a new one (no run recorded yet)", async () => {
+    const t = await setup()
+    const folder = t.drive.addFolder(TODAY, 'ROOT')
+    t.drive.addFile('database.sqlite', folder, 'BEFORE-THE-RELEASE')
+    const before = contents(t, folder)
+    const scheduler = start(t)
+    expect(await scheduler.catchUp).toBe('ran')
+    scheduler.stop()
+    expect(contents(t, folder)).toEqual(before)
+    expect(t.drive.foldersOn('ROOT', TODAY)).toHaveLength(2)
+  })
 
   it('makes a backup when none exists, records it as a start-up backup, and does not make a second one', async () => {
     const t = await setup()

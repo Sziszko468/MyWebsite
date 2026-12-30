@@ -45,7 +45,7 @@ What the code guarantees: before pending migrations touch an **existing** databa
 
 1. Stop the service (suspend it) so nothing writes.
 2. Keep what is there (move it aside; do not delete).
-3. Find the newest good backup: the System page shows the last success; the Drive folder has one folder per day. Download it.
+3. Find the newest good backup: the System page shows the last success; the Drive folder has one folder per run (`YYYY-MM-DD_HHMMSSZ`); take the newest that has a manifest. Download it.
 4. Follow [RESTORE_DRILL.md](RESTORE_DRILL.md): `verify`, `restore` into a new place, boot a throw-away server on it, then put it in place.
 5. Tell the owner what is lost: everything since that backup. The e-mail outbox is part of the database, so a message that was queued after the backup is gone too.
 

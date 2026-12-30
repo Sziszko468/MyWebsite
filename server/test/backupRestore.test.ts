@@ -40,7 +40,7 @@ async function made(key: Buffer | null = null): Promise<{ t: BackupSetup; folder
   for (let i = 0; i < 5; i += 1) t.server.db.run('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', [`drill.row.${i}`, `value ${i}`, '2026-11-03T00:00:00.000Z'])
   await new GoogleDriveBackup(t.options).run()
   const folder = scratch('cc-drill-download-')
-  t.drive.download(t.drive.dayFolder('ROOT', TODAY)!, folder)
+  t.drive.download(t.drive.latestFolder('ROOT', TODAY)!, folder)
   return { t, folder }
 }
 
