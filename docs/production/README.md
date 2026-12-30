@@ -13,7 +13,7 @@ The overall verdict is in [the final quality report](../release/final-quality-re
 
 ## 1. The shape of a deployment
 
-One Node process (`server/`, Node ≥ 22.18, **no runtime dependencies**) serves the JSON API, the administration at `/admin` and — with `STATIC_DIR=dist` — the built website, all on one origin (no CORS, a `SameSite=Strict` session cookie). SQLite on a persistent disk. TLS and compression are the reverse proxy's job. There is no Dockerfile, no CI workflow and no host-specific file in the repository: the deployment is *a folder, an environment and a process*, described in [backend §9](../backend/README.md#9-deployment).
+One Node process (`server/`, Node 22, 22.18 or newer, **no runtime dependencies**) serves the JSON API, the administration at `/admin` and — with `STATIC_DIR=dist` — the built website, all on one origin (no CORS, a `SameSite=Strict` session cookie). SQLite on a persistent disk. TLS and compression are the reverse proxy's job. There is no Dockerfile, no CI workflow and no host-specific file in the repository: the deployment is *a folder, an environment and a process*, described in [backend §9](../backend/README.md#9-deployment).
 
 ```
 MSYS_NO_PATHCONV=1 VITE_SITE_URL=https://your-domain VITE_API_URL=/ npm run build   # website + administration + prerendered pages + _headers

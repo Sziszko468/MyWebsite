@@ -6,7 +6,7 @@ It is one small Node program with **no runtime dependencies** (Node's own `http`
 
 ## 1. Quick start (development)
 
-Requires Node **22.18 or newer** (it runs the TypeScript directly; 22.23 was used) and nothing else: `npm install` is only needed for the website and the tests.
+Requires Node **22, 22.18 or newer** (it runs the TypeScript directly; 22.23 was used) and nothing else: `npm install` is only needed for the website and the tests. `engines` stops below 23, so that a host that chooses a version by that range does not move to an untested major version on its own.
 
 ```bash
 cp .env.example .env              # then set what you need; for a first look the defaults are enough
@@ -248,7 +248,7 @@ Templates exist in Hungarian, English and Dutch (subject, preview text, HTML and
 
 ## 9. Deployment
 
-What a deployment needs: Node ≥ 22.18; the `server/` folder (and `server/seed/`); a **persistent disk** for `DATABASE_PATH`; the environment variables of §2; TLS in front (a reverse proxy or the host's edge) — the server speaks plain HTTP.
+What a deployment needs: Node 22 (22.18 or newer); the `server/` folder (and `server/seed/`); a **persistent disk** for `DATABASE_PATH`; the environment variables of §2; TLS in front (a reverse proxy or the host's edge) — the server speaks plain HTTP.
 
 Production checklist:
 
